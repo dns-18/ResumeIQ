@@ -226,10 +226,10 @@ export const VoiceCommand = () => {
             initial={{ opacity: 0, y: 10, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.95 }}
-            className="glass rounded-2xl p-4 w-72 shadow-elevated"
+            className="glass rounded-2xl p-4 w-72 shadow-glass"
           >
             <div className="flex items-center justify-between mb-3">
-              <div className="font-display text-sm font-semibold">Voice commands</div>
+              <div className="text-sm font-semibold">Voice commands</div>
               <button
                 onClick={() => setShowHelp(false)}
                 className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
@@ -243,12 +243,12 @@ export const VoiceCommand = () => {
                 <li key={c} className="font-mono">{c}</li>
               ))}
             </ul>
-            <div className="mt-3 flex items-center gap-2 rounded-xl bg-secondary/60 p-2 text-[11px] text-muted-foreground">
-              <CheckCircle2 className="h-3.5 w-3.5 text-neon-lime" />
+            <div className="mt-3 flex items-center gap-2 rounded-xl bg-white/5 p-2 text-[11px] text-muted-foreground">
+              <CheckCircle2 className="h-3.5 w-3.5 text-white" />
               Works from every page after mic access is allowed.
             </div>
-            <div className="mt-3 pt-3 border-t border-border text-[10px] text-muted-foreground">
-              Shortcut: <kbd className="px-1.5 py-0.5 rounded bg-secondary text-foreground">Shift + V</kbd>
+            <div className="mt-3 pt-3 border-t border-white/10 text-[10px] text-muted-foreground">
+              Shortcut: <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-white">Shift + V</kbd>
             </div>
           </motion.div>
         )}
@@ -259,17 +259,17 @@ export const VoiceCommand = () => {
           whileTap={{ scale: 0.92 }}
           onClick={toggle}
           aria-label={listening ? "Stop voice commands" : "Start voice commands"}
-          className={`relative h-14 w-14 rounded-full flex items-center justify-center shadow-elevated transition-colors ${
+          className={`relative h-14 w-14 rounded-full flex items-center justify-center shadow-glass transition-colors ${
             listening
-              ? "bg-gradient-aurora animate-aurora text-background"
+              ? "bg-white text-black"
               : "glass text-foreground hover:text-foreground"
           }`}
         >
           {listening ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
           {listening && (
             <>
-              <span className="absolute inset-0 rounded-full bg-neon-violet/30 animate-ping" />
-              <span className="absolute -inset-1 rounded-full border border-neon-cyan/40 animate-pulse" />
+              <span className="absolute inset-0 rounded-full bg-white/30 animate-ping" />
+              <span className="absolute -inset-1 rounded-full border border-white/40 animate-pulse" />
             </>
           )}
         </motion.button>

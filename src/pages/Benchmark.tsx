@@ -28,31 +28,31 @@ export default function Benchmark() {
   usePageTitle("Benchmark · ResumeIQ");
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen text-foreground">
       <main className="mx-auto max-w-7xl px-4 pt-8 pb-28 md:py-8 space-y-6">
         <Reveal>
           <PageHeader
             eyebrow="Anonymized benchmark"
             title="Where you stand vs the top 10%"
-            description={<>Compared against <span className="text-neon-cyan font-mono">100</span> anonymized candidates applying for <span className="text-foreground font-semibold">Senior Product Manager @ FAANG</span>.</>}
+            description={<>Compared against <span className="text-white font-mono">100</span> anonymized candidates applying for <span className="text-white font-semibold">Senior Product Manager @ FAANG</span>.</>}
           />
         </Reveal>
 
         <Reveal>
         <div className="grid md:grid-cols-3 gap-4">
-          <SectionCard glow>
-            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.28em] text-muted-foreground"><Trophy className="h-4 w-4 text-neon-amber" />Your rank</div>
-            <div className="font-display text-5xl font-bold text-gradient mt-2">Top 18%</div>
-            <div className="mt-2 text-sm text-neon-lime flex items-center gap-1"><ArrowUpRight className="h-3 w-3" />Better than 82 of 100 candidates</div>
+          <SectionCard>
+            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.28em] text-muted-foreground"><Trophy className="h-4 w-4 text-white" />Your rank</div>
+            <div className="text-5xl font-bold text-white mt-2">Top 18%</div>
+            <div className="mt-2 text-sm text-white flex items-center gap-1"><ArrowUpRight className="h-3 w-3" />Better than 82 of 100 candidates</div>
           </SectionCard>
           <SectionCard>
-            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.28em] text-muted-foreground"><Users className="h-4 w-4 text-neon-cyan" />Your score</div>
-            <div className="font-display text-5xl font-bold mt-2">87</div>
-            <div className="mt-2 text-sm text-muted-foreground">Top 10% avg: <span className="text-neon-lime font-mono">93</span> · cohort avg: <span className="font-mono">72</span></div>
+            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.28em] text-muted-foreground"><Users className="h-4 w-4 text-white" />Your score</div>
+            <div className="text-5xl font-bold mt-2">87</div>
+            <div className="mt-2 text-sm text-muted-foreground">Top 10% avg: <span className="text-white font-mono">93</span> · cohort avg: <span className="font-mono">72</span></div>
           </SectionCard>
           <SectionCard>
-            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.28em] text-muted-foreground"><Target className="h-4 w-4 text-neon-pink" />Gap to top 10%</div>
-            <div className="font-display text-5xl font-bold mt-2">6 pts</div>
+            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.28em] text-muted-foreground"><Target className="h-4 w-4 text-white" />Gap to top 10%</div>
+            <div className="text-5xl font-bold mt-2">6 pts</div>
             <div className="mt-2 text-sm text-muted-foreground">Close it with 3 high-impact rewrites</div>
           </SectionCard>
         </div>
@@ -61,8 +61,8 @@ export default function Benchmark() {
         <Reveal>
         <SectionCard>
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-display text-xl font-semibold flex items-center gap-2"><Users className="h-5 w-5 text-neon-violet" />Score distribution (anonymized cohort)</h3>
-            <Badge className="bg-gradient-aurora animate-aurora text-background border-0">You're here</Badge>
+            <h3 className="text-xl font-semibold flex items-center gap-2"><Users className="h-5 w-5 text-white" />Score distribution (anonymized cohort)</h3>
+            <Badge>You're here</Badge>
           </div>
           <div className="h-[280px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -70,9 +70,9 @@ export default function Benchmark() {
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                 <XAxis dataKey="range" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 12 }} />
+                <Tooltip contentStyle={{ background: "hsl(220 18% 8%)", border: "1px solid hsl(0 0% 100% / 0.12)", borderRadius: 12 }} />
                 <Bar dataKey="count" radius={[8, 8, 0, 0]}>
-                  {dist.map((d, i) => <Cell key={i} fill={d.you ? "hsl(var(--neon-pink))" : "hsl(var(--neon-violet) / 0.5)"} />)}
+                  {dist.map((d, i) => <Cell key={i} fill={d.you ? "hsl(0 0% 100% / 0.95)" : "hsl(0 0% 100% / 0.3)"} />)}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -82,7 +82,7 @@ export default function Benchmark() {
 
         <Reveal>
         <SectionCard>
-          <h3 className="font-display text-xl font-semibold flex items-center gap-2 mb-5"><TrendingUp className="h-5 w-5 text-neon-lime" />Metric-by-metric breakdown</h3>
+          <h3 className="text-xl font-semibold flex items-center gap-2 mb-5"><TrendingUp className="h-5 w-5 text-white" />Metric-by-metric breakdown</h3>
           <div className="space-y-4">
             {metrics.map((m, i) => {
               const max = Math.max(m.top10, m.you, m.avg);
@@ -92,17 +92,17 @@ export default function Benchmark() {
                     <span className="min-w-0">{m.label}</span>
                     <span className="text-muted-foreground font-mono text-right break-words">You {m.you} · Top 10% {m.top10} · Avg {m.avg}</span>
                   </div>
-                  <div className="relative h-3 rounded-full bg-secondary overflow-hidden">
-                    <div className="absolute inset-y-0 left-0 bg-muted-foreground/30" style={{ width: `${(m.avg / max) * 100}%` }} />
-                    <div className="absolute inset-y-0 left-0 bg-gradient-to-r from-neon-violet to-neon-cyan" style={{ width: `${(m.you / max) * 100}%` }} />
-                    <div className="absolute top-0 bottom-0 w-0.5 bg-neon-lime" style={{ left: `${(m.top10 / max) * 100}%` }} />
+                  <div className="relative h-3 rounded-full bg-white/10 overflow-hidden">
+                    <div className="absolute inset-y-0 left-0 bg-white/20" style={{ width: `${(m.avg / max) * 100}%` }} />
+                    <div className="absolute inset-y-0 left-0 bg-white" style={{ width: `${(m.you / max) * 100}%` }} />
+                    <div className="absolute top-0 bottom-0 w-0.5 bg-white" style={{ left: `${(m.top10 / max) * 100}%` }} />
                   </div>
                 </motion.div>
               );
             })}
           </div>
-          <div className="mt-6 p-4 rounded-xl bg-gradient-to-r from-neon-pink/10 to-neon-violet/10 border border-neon-pink/20 flex items-start gap-3">
-            <Sparkles className="h-5 w-5 text-neon-pink mt-0.5" />
+          <div className="liquid-glass relative mt-6 p-4 rounded-xl flex items-start gap-3">
+            <Sparkles className="h-5 w-5 text-white mt-0.5" />
             <div className="text-sm">
               <div className="font-semibold mb-1">AI recommendation</div>
               <p className="text-muted-foreground">Add 4 more quantified bullets and integrate 4 missing skills (Roadmapping, OKRs, A/B Testing, SQL) to break into the top 10%.</p>

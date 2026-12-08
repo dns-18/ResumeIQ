@@ -18,19 +18,19 @@ export default function CopilotPage() {
   const [applied, setApplied] = useState<number[]>([]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen text-foreground">
       <main className="mx-auto max-w-5xl px-4 pt-8 pb-28 md:py-8 space-y-6">
         <Reveal>
           <PageHeader
             eyebrow="Studio"
-            icon={<Wand2 className="h-8 w-8 text-neon-violet" />}
+            icon={<Wand2 className="h-8 w-8 text-white" />}
             title="Smart Rewrite Studio"
             description="Tap or hover any bullet — apply AI suggestions in a click."
           />
         </Reveal>
 
         <Reveal delay={0.05}>
-        <SectionCard glow>
+        <SectionCard>
           <div className="space-y-3">
             {bullets.map((b, i) => {
               const isApplied = applied.includes(i);
@@ -39,27 +39,27 @@ export default function CopilotPage() {
                   key={i}
                   initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.05 }}
-                  className="group p-4 rounded-xl bg-secondary/50 hover:bg-secondary transition-colors"
+                  className="group p-4 rounded-xl bg-white/5 hover:bg-white/10 transition-colors"
                 >
                   <div className="text-sm leading-relaxed">
                     {isApplied ? (
                       <span className="text-foreground">{b.strong}</span>
                     ) : (
-                      <span className="text-muted-foreground line-through decoration-neon-pink/60">{b.weak}</span>
+                      <span className="text-muted-foreground line-through decoration-white/40">{b.weak}</span>
                     )}
                   </div>
                   {!isApplied && (
-                    <div className="mt-3 p-3 rounded-lg neon-border bg-background/60">
+                    <div className="liquid-glass relative mt-3 p-3 rounded-[20px]">
                       <div className="flex items-start justify-between gap-3">
                         <div className="text-sm flex-1">
-                          <div className="text-[10px] uppercase tracking-widest text-neon-cyan mb-1 flex items-center gap-1">
+                          <div className="text-[10px] uppercase tracking-widest text-white/60 mb-1 flex items-center gap-1">
                             <Sparkles className="h-3 w-3" /> AI suggestion
                           </div>
                           {b.strong}
                         </div>
                         <button
                           onClick={() => setApplied([...applied, i])}
-                          className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 min-h-10 md:min-h-0 rounded-lg bg-gradient-aurora animate-aurora text-background text-xs font-semibold"
+                          className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 min-h-10 md:min-h-0 rounded-full bg-white text-black text-xs font-semibold hover:bg-white/90"
                         >
                           <Check className="h-3 w-3" /> Apply
                         </button>

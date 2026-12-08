@@ -105,7 +105,7 @@ const ResetPassword = () => {
       subtitle="Choose a new password for your account."
     >
       {phase === "verifying" && (
-        <p className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
+        <p className="flex items-center justify-center gap-2 py-6 text-sm text-white/60">
           <Loader2 className="h-4 w-4 animate-spin" />
           Verifying your reset link…
         </p>
@@ -116,8 +116,8 @@ const ResetPassword = () => {
           <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm leading-relaxed text-destructive">
             {error}
           </p>
-          <p className="text-center text-sm text-muted-foreground">
-            <Link to="/forgot-password" className="font-medium text-foreground underline underline-offset-4">
+          <p className="text-center text-sm text-white/60">
+            <Link to="/forgot-password" className="font-medium text-white underline underline-offset-4">
               Request a new reset link
             </Link>
           </p>
@@ -160,7 +160,7 @@ const ResetPassword = () => {
           <Button
             type="submit"
             disabled={submitting}
-            className="min-h-11 w-full bg-gradient-aurora text-base font-semibold text-white hover:opacity-90"
+            className="min-h-11 w-full text-base"
           >
             {submitting ? (
               <>

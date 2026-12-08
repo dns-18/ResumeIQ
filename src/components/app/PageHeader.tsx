@@ -15,18 +15,18 @@ type PageHeaderProps = {
 };
 
 /**
- * Page header in the Landing design language: eyebrow label, Space Grotesk
- * (font-display) title, muted description, optional wrapping actions slot.
+ * Page header in the Landing design language: eyebrow label, semibold
+ * sans title, white/65 description, optional wrapping actions slot.
  */
 export const PageHeader = ({ eyebrow, icon, title, description, actions, className }: PageHeaderProps) => (
   <div className={cn("flex flex-wrap items-end justify-between gap-4", className)}>
     <div className="min-w-0">
       {eyebrow && (
-        <p className="text-xs uppercase tracking-[0.28em] text-muted-foreground">{eyebrow}</p>
+        <p className="text-xs uppercase tracking-[0.28em] text-white/45">{eyebrow}</p>
       )}
       <h1
         className={cn(
-          "mt-2 font-display text-3xl font-bold tracking-tight md:text-4xl",
+          "mt-2 text-3xl font-semibold tracking-tight md:text-4xl",
           icon && "flex items-center gap-3"
         )}
       >
@@ -34,7 +34,7 @@ export const PageHeader = ({ eyebrow, icon, title, description, actions, classNa
         {title}
       </h1>
       {description && (
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/65">{description}</p>
       )}
     </div>
     {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

@@ -114,7 +114,7 @@ const Login = () => {
               type="button"
               aria-label={showPassword ? "Hide password" : "Show password"}
               onClick={() => setShowPassword((v) => !v)}
-              className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+              className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-white/60 transition-colors hover:text-white"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -122,7 +122,7 @@ const Login = () => {
         </div>
 
         <div className="flex justify-end">
-          <Link to="/forgot-password" className="text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground">
+          <Link to="/forgot-password" className="text-sm font-medium text-white/60 underline underline-offset-4 hover:text-white">
             Forgot password?
           </Link>
         </div>
@@ -142,7 +142,7 @@ const Login = () => {
         <Button
           type="submit"
           disabled={submitting}
-          className="min-h-11 w-full bg-gradient-aurora text-base font-semibold text-white hover:opacity-90"
+          className="min-h-11 w-full text-base"
         >
           {submitting ? (
             <>
@@ -154,9 +154,9 @@ const Login = () => {
           )}
         </Button>
 
-        <p className="text-center text-sm text-muted-foreground">
+        <p className="text-center text-sm text-white/60">
           Don&apos;t have an account?{" "}
-          <Link to="/signup" className="font-medium text-foreground underline underline-offset-4">
+          <Link to="/signup" className="font-medium text-white underline underline-offset-4">
             Create one
           </Link>
         </p>

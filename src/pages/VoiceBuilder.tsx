@@ -273,7 +273,7 @@ export default function VoiceBuilder() {
   const wordCount = transcript.split(/\s+/).filter(Boolean).length;
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen text-foreground">
       <main className="mx-auto max-w-7xl space-y-6 px-4 pt-8 pb-28 md:py-8">
         <Reveal>
           <PageHeader
@@ -286,7 +286,7 @@ export default function VoiceBuilder() {
         {!supported && (
           <Reveal>
             <SectionCard>
-              <p className="text-sm text-neon-amber">
+              <p className="text-sm text-white/70">
                 Voice input is not supported in this browser. Type your career story below and generate normally.
               </p>
             </SectionCard>
@@ -296,10 +296,10 @@ export default function VoiceBuilder() {
         <Reveal>
           <div className="grid gap-4 lg:grid-cols-2">
             {/* Speak */}
-            <SectionCard glow className="flex flex-col">
+            <SectionCard className="flex flex-col">
               <div className="mb-3 flex items-center justify-between">
-                <h3 className="font-display flex items-center gap-2 text-xl font-semibold">
-                  <Mic className="h-5 w-5 text-neon-pink" />
+                <h3 className="flex items-center gap-2 text-xl font-semibold">
+                  <Mic className="h-5 w-5 text-white" />
                   Speak your story
                 </h3>
                 <span className="font-mono text-xs text-muted-foreground">{wordCount} words</span>
@@ -308,10 +308,10 @@ export default function VoiceBuilder() {
               <p
                 role="status"
                 className={`flex items-center gap-2 text-sm ${
-                  status === "listening" ? "text-neon-lime" : status === "paused" ? "text-neon-amber" : "text-muted-foreground"
+                  status === "listening" ? "text-white" : status === "paused" ? "text-white/60" : "text-muted-foreground"
                 }`}
               >
-                <span className={`h-2 w-2 rounded-full ${status === "listening" ? "animate-pulse bg-neon-lime" : status === "paused" ? "bg-neon-amber" : "bg-muted-foreground"}`} />
+                <span className={`h-2 w-2 rounded-full ${status === "listening" ? "animate-pulse bg-white" : status === "paused" ? "bg-white/60" : "bg-white/40"}`} />
                 {STATUS_LABEL[status]}
                 {draftSavedAt && <span className="ml-auto text-xs text-muted-foreground">Draft saved {draftSavedAt}</span>}
               </p>
@@ -322,7 +322,7 @@ export default function VoiceBuilder() {
                   onClick={status === "listening" ? pauseListening : startListening}
                   aria-label={status === "listening" ? "Pause recording" : status === "paused" ? "Resume recording" : "Start recording"}
                   className={`relative flex h-28 w-28 items-center justify-center rounded-full shadow-elevated transition-colors ${
-                    status === "listening" ? "animate-aurora bg-gradient-aurora text-background" : "glass text-foreground"
+                    status === "listening" ? "bg-white text-black" : "liquid-glass relative text-white"
                   }`}
                   type="button"
                 >
@@ -335,8 +335,8 @@ export default function VoiceBuilder() {
                   )}
                   {status === "listening" && (
                     <>
-                      <span className="absolute inset-0 animate-ping rounded-full bg-neon-violet/30" />
-                      <span className="absolute -inset-2 animate-pulse rounded-full border border-neon-cyan/40" />
+                      <span className="absolute inset-0 animate-ping rounded-full bg-white/30" />
+                      <span className="absolute -inset-2 animate-pulse rounded-full border border-white/40" />
                     </>
                   )}
                 </motion.button>
@@ -344,29 +344,29 @@ export default function VoiceBuilder() {
 
               <div className="mb-4 flex gap-2">
                 {status === "listening" && (
-                  <Button variant="outline" className="glass flex-1 border-border" onClick={pauseListening}>
+                  <Button variant="outline" className="flex-1" onClick={pauseListening}>
                     <Pause className="mr-2 h-4 w-4" /> Pause
                   </Button>
                 )}
                 {status === "paused" && (
-                  <Button variant="outline" className="glass flex-1 border-border" onClick={startListening}>
+                  <Button variant="outline" className="flex-1" onClick={startListening}>
                     <Play className="mr-2 h-4 w-4" /> Resume
                   </Button>
                 )}
                 {status !== "idle" && (
-                  <Button variant="outline" className="glass flex-1 border-border" onClick={stopListening}>
+                  <Button variant="outline" className="flex-1" onClick={stopListening}>
                     <Square className="mr-2 h-4 w-4" /> Stop
                   </Button>
                 )}
                 {status === "idle" && (
-                  <Button variant="outline" className="glass flex-1 border-border" onClick={startListening} disabled={!supported}>
+                  <Button variant="outline" className="flex-1" onClick={startListening} disabled={!supported}>
                     <Mic className="mr-2 h-4 w-4" /> Start recording
                   </Button>
                 )}
               </div>
 
               <Textarea
-                className="min-h-[190px] resize-none border-border bg-secondary/40"
+                className="min-h-[190px] resize-none"
                 onChange={(event) => setTranscript(event.target.value)}
                 placeholder="Example: My name is Dhruv Seth. I am a frontend developer. I worked at Acme as a product intern and built a resume analyzer app with React and TypeScript. I am doing BTech in Computer Science."
                 value={transcript}
@@ -380,18 +380,18 @@ export default function VoiceBuilder() {
               )}
 
               <div className="mt-4 flex gap-2">
-                <Button variant="outline" className="glass border-border" onClick={clearAll}>
+                <Button variant="outline" onClick={clearAll}>
                   <RefreshCw className="mr-2 h-4 w-4" />
                   Clear
                 </Button>
-                <Button onClick={extract} className="animate-aurora flex-1 bg-gradient-aurora text-background">
+                <Button onClick={extract} className="flex-1">
                   <Wand2 className="mr-2 h-4 w-4" />
                   Extract to resume
                 </Button>
               </div>
 
-              <div className="mt-5 rounded-xl border border-border bg-secondary/40 p-4 text-sm leading-relaxed text-muted-foreground">
-                <p className="font-display font-semibold text-foreground">What to say</p>
+              <div className="liquid-glass relative mt-5 rounded-xl p-4 text-sm leading-relaxed text-muted-foreground">
+                <p className="font-semibold text-foreground">What to say</p>
                 <ul className="mt-2 list-disc space-y-1 pl-5">
                   <li>Your name, role, and where you are based.</li>
                   <li>Where you worked, your title, and one result with a number.</li>
@@ -405,12 +405,12 @@ export default function VoiceBuilder() {
             {/* Review & edit extracted fields */}
             <SectionCard className="flex flex-col">
               <div className="mb-3 flex items-center justify-between">
-                <h3 className="font-display flex items-center gap-2 text-xl font-semibold">
-                  <FileText className="h-5 w-5 text-neon-cyan" />
+                <h3 className="flex items-center gap-2 text-xl font-semibold">
+                  <FileText className="h-5 w-5 text-white" />
                   Review your resume
                 </h3>
                 {filledCount(fields) > 0 && (
-                  <span className="flex items-center gap-1 text-xs text-neon-lime">
+                  <span className="flex items-center gap-1 text-xs text-white">
                     <CheckCircle2 className="h-3.5 w-3.5" /> {filledCount(fields)} sections filled
                   </span>
                 )}
@@ -487,7 +487,7 @@ export default function VoiceBuilder() {
               </div>
 
               <div className="mt-5 flex gap-2">
-                <Button onClick={generate} disabled={generating} className="animate-aurora flex-1 bg-gradient-aurora text-background">
+                <Button onClick={generate} disabled={generating} className="flex-1">
                   {generating ? (
                     <>
                       <Sparkles className="mr-2 h-4 w-4 animate-pulse" />
@@ -509,24 +509,24 @@ export default function VoiceBuilder() {
         <Reveal>
           <SectionCard className="flex flex-col">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-display flex items-center gap-2 text-xl font-semibold">
-                <FileText className="h-5 w-5 text-neon-cyan" />
+              <h3 className="flex items-center gap-2 text-xl font-semibold">
+                <FileText className="h-5 w-5 text-white" />
                 Generated resume
               </h3>
               {resume && (
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" className="glass border-border" onClick={copyResume}>
+                  <Button size="sm" variant="outline" onClick={copyResume}>
                     <Copy className="mr-1.5 h-4 w-4" />
                     Copy
                   </Button>
-                  <Button size="sm" variant="outline" className="glass border-border" onClick={downloadText}>
+                  <Button size="sm" variant="outline" onClick={downloadText}>
                     <Download className="mr-1.5 h-4 w-4" />
                     TXT
                   </Button>
                 </div>
               )}
             </div>
-            <div className="min-h-[240px] flex-1 overflow-auto rounded-xl border border-border bg-background/60 p-5 font-mono text-xs leading-relaxed">
+            <div className="glass min-h-[240px] flex-1 overflow-auto rounded-xl p-5 font-mono text-xs leading-relaxed">
               <AnimatePresence mode="wait">
                 {resume ? (
                   <motion.pre key="resume" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="whitespace-pre-wrap">

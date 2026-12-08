@@ -111,10 +111,10 @@ const Signup = () => {
     >
       {emailSent ? (
         <div className="space-y-4">
-          <p role="status" className="rounded-xl border border-neon-cyan/40 bg-neon-cyan/10 px-4 py-3 text-sm leading-relaxed">
+          <p role="status" className="rounded-xl border border-white/10 bg-white/5 text-white/85 px-4 py-3 text-sm leading-relaxed">
             Check your inbox to confirm your email, then sign in.
           </p>
-          <Button asChild className="min-h-11 w-full bg-gradient-aurora text-base font-semibold text-white hover:opacity-90">
+          <Button asChild className="min-h-11 w-full text-base">
             <Link to="/login">Go to sign in</Link>
           </Button>
         </div>
@@ -160,7 +160,7 @@ const Signup = () => {
                 type="button"
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+                className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-white/60 transition-colors hover:text-white"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -196,7 +196,7 @@ const Signup = () => {
           <Button
             type="submit"
             disabled={submitting}
-            className="min-h-11 w-full bg-gradient-aurora text-base font-semibold text-white hover:opacity-90"
+            className="min-h-11 w-full text-base"
           >
             {submitting ? (
               <>
@@ -208,9 +208,9 @@ const Signup = () => {
             )}
           </Button>
 
-          <p className="text-center text-sm text-muted-foreground">
+          <p className="text-center text-sm text-white/60">
             Already have an account?{" "}
-            <Link to="/login" className="font-medium text-foreground underline underline-offset-4">
+            <Link to="/login" className="font-medium text-white underline underline-offset-4">
               Sign in
             </Link>
           </p>
