@@ -62,9 +62,9 @@ const ForgotPassword = () => {
           >
             Check your inbox for a password reset link. It expires soon, so use it promptly.
           </p>
-          <p className="text-center text-sm text-muted-foreground">
+          <p className="text-center text-sm text-white/60">
             Remembered it?{" "}
-            <Link to="/login" className="font-medium text-foreground underline underline-offset-4">
+            <Link to="/login" className="font-medium text-white underline underline-offset-4">
               Back to sign in
             </Link>
           </p>
@@ -93,7 +93,7 @@ const ForgotPassword = () => {
           <Button
             type="submit"
             disabled={submitting}
-            className="min-h-11 w-full bg-gradient-aurora text-base font-semibold text-white hover:opacity-90"
+            className="min-h-11 w-full text-base"
           >
             {submitting ? (
               <>
@@ -105,8 +105,8 @@ const ForgotPassword = () => {
             )}
           </Button>
 
-          <p className="text-center text-sm text-muted-foreground">
-            <Link to="/login" className="font-medium text-foreground underline underline-offset-4">
+          <p className="text-center text-sm text-white/60">
+            <Link to="/login" className="font-medium text-white underline underline-offset-4">
               Back to sign in
             </Link>
           </p>

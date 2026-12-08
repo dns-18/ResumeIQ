@@ -33,7 +33,7 @@ export const UploadZone = ({ onComplete }: { onComplete?: () => void }) => {
         const f = e.dataTransfer.files?.[0]; if (f) start(f.name);
       }}
       className={`relative rounded-2xl border-2 border-dashed transition-all p-6 sm:p-10 text-center ${
-        drag ? "border-neon-violet bg-secondary/40" : "border-border"
+        drag ? "border-white/40 bg-white/5" : "border-white/10"
       }`}
     >
       {stage === "idle" && (
@@ -47,11 +47,11 @@ export const UploadZone = ({ onComplete }: { onComplete?: () => void }) => {
           <motion.div
             animate={{ y: [0, -6, 0] }}
             transition={{ duration: 3, repeat: Infinity }}
-            className="mx-auto h-16 w-16 rounded-2xl bg-gradient-aurora animate-aurora flex items-center justify-center shadow-neon mb-4"
+            className="liquid-glass relative mx-auto flex h-16 w-16 items-center justify-center rounded-full mb-4"
           >
-            <UploadCloud className="h-8 w-8 text-background" />
+            <UploadCloud className="h-8 w-8 text-white" />
           </motion.div>
-          <div className="font-display font-semibold text-lg">{labels.idle}</div>
+          <div className="font-semibold text-lg">{labels.idle}</div>
           <div className="text-sm text-muted-foreground mt-1">PDF, DOCX or TXT · up to 10MB</div>
           <div className="mt-4 inline-flex text-xs text-muted-foreground glass px-3 py-1 rounded-full">
             or click to browse
@@ -67,8 +67,8 @@ export const UploadZone = ({ onComplete }: { onComplete?: () => void }) => {
             className="space-y-4"
           >
             <div className="flex items-center justify-center gap-3">
-              <div className="h-12 w-12 rounded-xl bg-secondary flex items-center justify-center">
-                {stage === "done" ? <CheckCircle2 className="h-6 w-6 text-neon-lime" /> : <FileText className="h-6 w-6 text-neon-cyan" />}
+              <div className="h-12 w-12 rounded-xl bg-white/5 flex items-center justify-center">
+                {stage === "done" ? <CheckCircle2 className="h-6 w-6 text-white" /> : <FileText className="h-6 w-6 text-white" />}
               </div>
               <div className="text-left">
                 <div className="font-medium">{filename}</div>
@@ -79,12 +79,12 @@ export const UploadZone = ({ onComplete }: { onComplete?: () => void }) => {
               </div>
             </div>
 
-            <div className="h-1.5 rounded-full bg-secondary overflow-hidden max-w-md mx-auto">
+            <div className="h-1.5 rounded-full bg-white/10 overflow-hidden max-w-md mx-auto">
               <motion.div
                 initial={{ width: "5%" }}
                 animate={{ width: stage === "uploading" ? "30%" : stage === "parsing" ? "60%" : stage === "analyzing" ? "85%" : "100%" }}
                 transition={{ duration: 0.6 }}
-                className="h-full bg-gradient-aurora animate-aurora"
+                className="h-full bg-white"
               />
             </div>
 
@@ -95,7 +95,7 @@ export const UploadZone = ({ onComplete }: { onComplete?: () => void }) => {
                     key={i}
                     animate={{ opacity: [0.3, 1, 0.3], scale: [0.8, 1, 0.8] }}
                     transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.15 }}
-                    className="h-1.5 w-1.5 rounded-full bg-neon-violet"
+                    className="h-1.5 w-1.5 rounded-full bg-white/60"
                   />
                 ))}
               </div>

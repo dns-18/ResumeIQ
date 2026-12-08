@@ -51,7 +51,7 @@ export const CopilotPanel = () => {
       <motion.button
         whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
         onClick={() => setOpen(true)}
-        className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-[max(1.5rem,env(safe-area-inset-right))] z-40 h-14 w-14 rounded-full bg-gradient-aurora animate-aurora shadow-neon flex items-center justify-center text-background"
+        className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-[max(1.5rem,env(safe-area-inset-right))] z-40 h-14 w-14 rounded-full bg-white shadow-glass flex items-center justify-center text-black"
         aria-label="Open AI Copilot"
       >
         <MessageSquare className="h-6 w-6" />
@@ -64,17 +64,17 @@ export const CopilotPanel = () => {
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: 400, opacity: 0 }}
             transition={{ type: "spring", damping: 24, stiffness: 220 }}
-            className="fixed right-4 bottom-4 top-4 z-50 w-[min(420px,calc(100vw-2rem))] glass rounded-3xl shadow-elevated flex flex-col overflow-hidden"
+            className="fixed right-4 bottom-4 top-4 z-50 w-[min(420px,calc(100vw-2rem))] glass rounded-3xl shadow-glass flex flex-col overflow-hidden"
           >
-            <div className="flex items-center justify-between p-4 border-b border-border">
+            <div className="flex items-center justify-between p-4 border-b border-white/10">
               <div className="flex items-center gap-2">
-                <div className="h-9 w-9 rounded-xl bg-gradient-aurora animate-aurora flex items-center justify-center">
-                  <Bot className="h-5 w-5 text-background" />
+                <div className="liquid-glass relative grid h-9 w-9 place-items-center rounded-full">
+                  <Bot className="h-5 w-5 text-white" />
                 </div>
                 <div>
-                  <div className="font-display font-semibold leading-tight">Career Copilot</div>
-                  <div className="text-[11px] text-muted-foreground flex items-center gap-1">
-                    <span className="h-1.5 w-1.5 rounded-full bg-neon-lime animate-pulse" /> Online · GPT-Neural
+                  <div className="font-semibold leading-tight">Career Copilot</div>
+                  <div className="text-[11px] text-white/60 flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" /> Online · GPT-Neural
                   </div>
                 </div>
               </div>
@@ -88,21 +88,21 @@ export const CopilotPanel = () => {
                   initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
                   className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap ${
                     m.role === "ai"
-                      ? "bg-secondary text-foreground"
-                      : "ml-auto bg-gradient-primary text-background"
+                      ? "bg-white/5 text-white"
+                      : "ml-auto bg-white text-black"
                   }`}
                 >{m.text || (typing && i === msgs.length - 1 ? "▍" : "")}</motion.div>
               ))}
               <div ref={endRef} />
             </div>
 
-            <div className="p-3 border-t border-border space-y-2">
+            <div className="p-3 border-t border-white/10 space-y-2">
               <div className="flex flex-wrap gap-1.5">
                 {suggestions.map((s) => (
                   <button
                     key={s}
                     onClick={() => send(s)}
-                    className="text-[11px] px-2.5 py-1 min-h-9 rounded-full bg-secondary hover:bg-muted text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
+                    className="text-[11px] px-2.5 py-1 min-h-9 rounded-full bg-white/5 hover:bg-white/10 text-white/60 hover:text-white transition-colors flex items-center gap-1"
                   >
                     <Sparkles className="h-3 w-3" /> {s}
                   </button>
@@ -113,9 +113,8 @@ export const CopilotPanel = () => {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Ask the copilot anything…"
-                  className="bg-secondary border-border"
                 />
-                <Button type="submit" size="icon" className="bg-gradient-aurora text-background"><Send className="h-4 w-4" /></Button>
+                <Button type="submit" size="icon"><Send className="h-4 w-4" /></Button>
               </form>
             </div>
           </motion.div>

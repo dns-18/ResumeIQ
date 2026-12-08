@@ -27,7 +27,7 @@ export default function LinkedInSync() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen text-foreground">
       <main className="mx-auto max-w-7xl px-4 pt-8 pb-28 md:py-8 space-y-6">
         <Reveal>
           <PageHeader
@@ -39,13 +39,13 @@ export default function LinkedInSync() {
 
         {!connected ? (
           <Reveal>
-          <SectionCard glow className="p-10 text-center">
-            <div className="mx-auto h-16 w-16 rounded-2xl bg-gradient-aurora animate-aurora flex items-center justify-center shadow-neon mb-4">
-              <Linkedin className="h-8 w-8 text-background" />
+          <SectionCard className="p-10 text-center">
+            <div className="liquid-glass relative mx-auto flex h-16 w-16 items-center justify-center rounded-full mb-4">
+              <Linkedin className="h-8 w-8 text-white" />
             </div>
-            <h2 className="font-display text-2xl font-semibold">Connect your LinkedIn profile</h2>
+            <h2 className="text-2xl font-semibold">Connect your LinkedIn profile</h2>
             <p className="text-muted-foreground mt-2 max-w-md mx-auto">We'll compare it line-by-line with your resume to find gaps, inconsistencies, and untapped wins.</p>
-            <Button onClick={connect} disabled={syncing} className="mt-6 bg-gradient-aurora animate-aurora text-background">
+            <Button onClick={connect} disabled={syncing} className="mt-6">
               {syncing ? (<><RefreshCw className="h-4 w-4 mr-2 animate-spin" />Syncing…</>) : (<><Link2 className="h-4 w-4 mr-2" />Connect LinkedIn</>)}
             </Button>
             <div className="mt-4 text-xs text-muted-foreground">Read-only · Revoke any time</div>
@@ -56,13 +56,13 @@ export default function LinkedInSync() {
             <Reveal>
             <div className="grid md:grid-cols-3 gap-4">
               {[
-                { label: "Alignment score", value: "72%", sub: "+18 if all gaps fixed", color: "text-neon-cyan" },
-                { label: "Gaps detected", value: "5", sub: "3 high impact", color: "text-neon-amber" },
-                { label: "One-click imports", value: "8", sub: "Ready to apply", color: "text-neon-lime" },
+                { label: "Alignment score", value: "72%", sub: "+18 if all gaps fixed", color: "text-white" },
+                { label: "Gaps detected", value: "5", sub: "3 high impact", color: "text-white" },
+                { label: "One-click imports", value: "8", sub: "Ready to apply", color: "text-white" },
               ].map((s) => (
                 <SectionCard key={s.label}>
-                  <div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">{s.label}</div>
-                  <div className={`font-display text-4xl font-bold mt-1 ${s.color}`}>{s.value}</div>
+                  <div className="text-xs uppercase tracking-[0.28em] text-white/45">{s.label}</div>
+                  <div className={`text-4xl font-bold mt-1 ${s.color}`}>{s.value}</div>
                   <div className="text-xs text-muted-foreground mt-1">{s.sub}</div>
                 </SectionCard>
               ))}
@@ -73,26 +73,26 @@ export default function LinkedInSync() {
             <div className="grid md:grid-cols-2 gap-4">
               <SectionCard>
                 <div className="flex items-center gap-2 mb-3">
-                  <FileText className="h-5 w-5 text-neon-violet" />
-                  <h3 className="font-display text-xl font-semibold">Resume</h3>
+                  <FileText className="h-5 w-5 text-white" />
+                  <h3 className="text-xl font-semibold">Resume</h3>
                   <Badge variant="outline" className="ml-auto">v3 · uploaded today</Badge>
                 </div>
                 <ul className="space-y-2 text-sm">
-                  <li className="p-2.5 rounded-lg bg-secondary/40">Product Manager · Acme · 2022–Present</li>
-                  <li className="p-2.5 rounded-lg bg-secondary/40">Led $4M product launch (+38% MAU)</li>
-                  <li className="p-2.5 rounded-lg bg-secondary/40">Managed 6-person cross-functional team</li>
+                  <li className="p-2.5 rounded-lg bg-white/5">Product Manager · Acme · 2022–Present</li>
+                  <li className="p-2.5 rounded-lg bg-white/5">Led $4M product launch (+38% MAU)</li>
+                  <li className="p-2.5 rounded-lg bg-white/5">Managed 6-person cross-functional team</li>
                 </ul>
               </SectionCard>
               <SectionCard>
                 <div className="flex items-center gap-2 mb-3">
-                  <Linkedin className="h-5 w-5 text-neon-cyan" />
-                  <h3 className="font-display text-xl font-semibold">LinkedIn</h3>
+                  <Linkedin className="h-5 w-5 text-white" />
+                  <h3 className="text-xl font-semibold">LinkedIn</h3>
                   <Badge variant="outline" className="ml-auto">synced just now</Badge>
                 </div>
                 <ul className="space-y-2 text-sm">
-                  <li className="p-2.5 rounded-lg bg-secondary/40">Senior Product Manager · Acme · 2024–Present</li>
-                  <li className="p-2.5 rounded-lg bg-secondary/40">Product Manager · Acme · 2022–2024</li>
-                  <li className="p-2.5 rounded-lg bg-secondary/40">12 endorsed skills · 4 recommendations</li>
+                  <li className="p-2.5 rounded-lg bg-white/5">Senior Product Manager · Acme · 2024–Present</li>
+                  <li className="p-2.5 rounded-lg bg-white/5">Product Manager · Acme · 2022–2024</li>
+                  <li className="p-2.5 rounded-lg bg-white/5">12 endorsed skills · 4 recommendations</li>
                 </ul>
               </SectionCard>
             </div>
@@ -101,18 +101,18 @@ export default function LinkedInSync() {
             <Reveal>
             <SectionCard>
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-display text-xl font-semibold flex items-center gap-2"><Sparkles className="h-5 w-5 text-neon-pink" />Detected gaps & suggestions</h3>
-                <Button size="sm" className="bg-gradient-aurora animate-aurora text-background h-10 shrink-0"><Plus className="h-4 w-4 mr-1" />Import all</Button>
+                <h3 className="text-xl font-semibold flex items-center gap-2"><Sparkles className="h-5 w-5 text-white" />Detected gaps & suggestions</h3>
+                <Button size="sm" className="h-10 shrink-0"><Plus className="h-4 w-4 mr-1" />Import all</Button>
               </div>
               <div className="space-y-2.5">
                 {gaps.map((g, i) => (
                   <motion.div key={i} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.06 }}
-                    className="flex flex-col items-start gap-3 p-3 rounded-xl bg-secondary/40 hover:bg-secondary/70 transition-colors sm:flex-row sm:items-center">
+                    className="flex flex-col items-start gap-3 p-3 rounded-xl bg-white/5 hover:bg-white/10 transition-colors sm:flex-row sm:items-center">
                     {g.type === "missing" ? <AlertTriangle className="h-4 w-4 mt-0.5 text-neon-amber shrink-0" /> :
-                     g.type === "mismatch" ? <AlertTriangle className="h-4 w-4 mt-0.5 text-neon-pink shrink-0" /> :
+                     g.type === "mismatch" ? <AlertTriangle className="h-4 w-4 mt-0.5 text-neon-amber shrink-0" /> :
                      <CheckCircle2 className="h-4 w-4 mt-0.5 text-neon-lime shrink-0" />}
                     <div className="flex-1 min-w-0 text-sm">{g.text}</div>
-                    <Button size="sm" variant="ghost" className="text-neon-cyan hover:text-neon-cyan h-10 shrink-0">
+                    <Button size="sm" variant="ghost" className="text-white hover:text-white h-10 shrink-0">
                       {g.action} <ArrowRight className="h-3 w-3 ml-1" />
                     </Button>
                   </motion.div>
