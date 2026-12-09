@@ -63,6 +63,37 @@ export async function readResumeFile(file: File): Promise<ResumeFileBytes> {
   return { buffer: await file.arrayBuffer(), ext, filename: file.name };
 }
 
+/**
+ * Rebuild a page's lines from its pdf.js text items. Items on the same
+ * baseline (same y) belong to one line; a y-change or an end-of-line marker
+ * starts a new one. Joining every item with a space — the previous behavior
+ * — collapsed the whole page into a single line, so the analyzer could not
+ * see any section heading or bullet point at all. Exported for tests.
+ */
+export function pdfTextItemsToLines(
+  items: readonly { str?: string; transform?: number[]; hasEOL?: boolean }[],
+): string[] {
+  const lines: string[] = [];
+  let line = "";
+  let lastY: number | null = null;
+  const flush = () => {
+    if (line.trim()) lines.push(line.trim());
+    line = "";
+  };
+  for (const item of items) {
+    const str = item.str ?? "";
+    if (!str) continue;
+    const y = item.transform ? item.transform[5] : null;
+    if (line && lastY !== null && y !== null && Math.abs(y - lastY) > 3) flush();
+    if (line && !/\s$/.test(line) && !/^\s/.test(str)) line += " ";
+    line += str;
+    if (y !== null) lastY = y;
+    if (item.hasEOL) flush();
+  }
+  flush();
+  return lines;
+}
+
 async function parsePdf(buffer: ArrayBuffer): Promise<string> {
   // Lazy-loaded so the PDF parser (and its worker) only ships to users who
   // actually upload a PDF. The worker is bundled by Vite via the ?url import.
@@ -72,7 +103,10 @@ async function parsePdf(buffer: ArrayBuffer): Promise<string> {
 
   let pdf;
   try {
-    pdf = await pdfjs.getDocument({ data: buffer }).promise;
+    // Uint8Array view, not the raw ArrayBuffer: File.arrayBuffer() can
+    // return a different realm's ArrayBuffer (e.g. under jsdom), which
+    // pdf.js rejects with "Invalid PDF binary data".
+    pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
   } catch {
     throw new ResumeTextError(
       "That PDF could not be opened. Make sure it is a valid PDF file and try again.",
@@ -80,17 +114,28 @@ async function parsePdf(buffer: ArrayBuffer): Promise<string> {
     );
   }
 
-  const parts: string[] = [];
+  const lines: string[] = [];
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
     const page = await pdf.getPage(pageNum);
     const content = await page.getTextContent();
-    const pageText = content.items
-      .map((item) => ("str" in item ? item.str : ""))
-      .join(" ");
-    if (pageText.trim()) parts.push(pageText);
+    lines.push(...pdfTextItemsToLines(content.items));
+    // Link annotations carry URLs that have no text layer — icon links like
+    // LinkedIn, GitHub, and portfolio sites. Append them so the analyzer
+    // can see the contact details the resume actually links to.
+    try {
+      const annots = await page.getAnnotations();
+      for (const a of annots) {
+        if (a.subtype === "Link" && typeof a.url === "string" && /^https?:\/\//.test(a.url)) {
+          lines.push(a.url);
+        }
+      }
+    } catch {
+      // Annotations are a bonus, not a requirement — a page without them
+      // still analyzes fine from its text layer.
+    }
   }
 
-  const text = parts.join("\n");
+  const text = lines.join("\n");
   if (text.trim().length < 30) {
     // A valid PDF with (almost) no extractable text is almost always a scan
     // or an image-only export — there is nothing real to analyze.

@@ -342,6 +342,86 @@ describe("analyzeResume — resume signals", () => {
   });
 });
 
+describe("analyzeResume — PDF-extraction shaped text", () => {
+  it("counts ∗ bullets (the asterisk-operator many templates use)", () => {
+    const text = `Asha Verma
+asha@example.com | +91 90000 11111 | linkedin.com/in/asha-verma
+New Delhi, India
+
+Experience
+Frontend Developer, Zeta — 2023 – Present
+∗ Built a dashboard in React used by 500 users, cutting load time by 30%
+∗ Led a team of 3 engineers and shipped 12 features
+∗ Automated testing with Cypress, raising coverage to 80%
+`;
+    const r = analyzeResume(text, { filename: "resume.txt" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error("expected analysis to succeed");
+    expect(r.analysis.signals.experienceBullets).toBe(3);
+    expect(r.analysis.signals.quantifiedBullets).toBe(3);
+    expect(r.analysis.signals.actionVerbBullets).toBe(3);
+  });
+
+  it("matches NodeJS, ReactJS and C++ as the skills they are", () => {
+    const text = `Rohan Mehta
+rohan@example.com
+
+Summary
+Software developer with 2 years of experience building web applications for
+small businesses. I enjoy solving problems with clean code and learning new
+tools with my team every day.
+
+Skills
+C++, JavaScript, ReactJS, NodeJS, HTML5, CSS3, Git
+`;
+    const r = analyzeResume(text, { filename: "resume.txt" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error("expected analysis to succeed");
+    expect(r.analysis.matchedKeywords).toEqual(
+      expect.arrayContaining(["c++", "react", "node.js", "html", "css"]),
+    );
+  });
+
+  it("reads a bare city name in the header as the location", () => {
+    const text = `Dhruv Seth
+Ghaziabad
+sethdhruv927@gmail.com | +91 7460867814 | linkedin.com/in/dhruv-seth
+
+Summary
+Frontend developer with 3 years of experience building React and TypeScript
+applications for fintech and e-commerce products. I led a team of 4 engineers
+and care about performance, accessibility, and clean, tested code.
+
+Skills
+React, TypeScript
+`;
+    const r = analyzeResume(text, { filename: "resume.txt" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error("expected analysis to succeed");
+    expect(r.analysis.dimensions.contact).toBe(100);
+  });
+
+  it("does not mistake a role title in the header for a location", () => {
+    const text = `Dhruv Seth
+Frontend Developer
+sethdhruv927@gmail.com | +91 7460867814 | linkedin.com/in/dhruv-seth
+
+Summary
+Frontend developer with 3 years of experience building React and TypeScript
+applications for fintech and e-commerce products. I led a team of 4 engineers
+and care about performance, accessibility, and clean, tested code.
+
+Skills
+React, TypeScript
+`;
+    const r = analyzeResume(text, { filename: "resume.txt" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error("expected analysis to succeed");
+    // Email + phone + LinkedIn, but no location.
+    expect(r.analysis.dimensions.contact).toBe(90);
+  });
+});
+
 describe("extractResumeText", () => {
   it("reads a .txt file's real content", async () => {
     const file = new NodeFile(["Dhruv Seth\ndhruv@example.com"], "resume.txt", { type: "text/plain" });
