@@ -133,12 +133,34 @@ export interface AtsAnalysis {
   wordCount: number;
   pageEstimate: number;
   sectionsFound: string[];
+  /** Raw, counted signals from the resume's own text. Every derived view
+   *  (Recruiter Sim attention, Resume DNA traits, Benchmark metrics) is
+   *  computed from these — never from invented constants. */
+  signals: ResumeSignals;
   /** The role the resume was scored against, if one was selected. */
   targetRole: string | null;
   /** True when a job description was pasted and mined for terms. */
   matchedAgainstJobDescription: boolean;
   /** True only when a job description was provided — otherwise this is a general assessment. */
   isJobSpecific: boolean;
+}
+
+/** Raw counts measured from the resume text. All are 0 when the underlying
+ *  evidence is absent — a missing signal is never filled in with a guess. */
+export interface ResumeSignals {
+  /** Bullet lines inside the Experience section. */
+  experienceBullets: number;
+  /** Of those, how many prove a result with a number. */
+  quantifiedBullets: number;
+  /** Of those, how many start with an action verb. */
+  actionVerbBullets: number;
+  /** Distinct leadership terms found anywhere in the text. */
+  leadershipTerms: string[];
+  /** Dated-role span: latest year minus earliest year found in the
+   *  Experience section. 0 when fewer than two distinct years are dated. */
+  experienceSpanYears: number;
+  /** Words in the Summary section, 0 when there is no Summary. */
+  summaryWords: number;
 }
 
 export type AnalysisOutcome =
@@ -254,6 +276,12 @@ const ACTION_VERBS = [
   "achieved", "boosted", "cut", "raised", "transformed", "spearheaded",
   "coordinated", "streamlined", "established", "accelerated", "presented",
   "ran", "negotiated", "resolved",
+];
+
+/** Terms that signal leadership scope when they appear in the resume text. */
+const LEADERSHIP_TERMS = [
+  "led", "managed", "mentored", "spearheaded", "coordinated", "supervised",
+  "drove", "owned", "directed", "delegated",
 ];
 
 const SECTION_HEADINGS: Record<string, string[]> = {
@@ -447,7 +475,7 @@ function scoreExperience(opts: {
   expBullets: string[];
   hasRecentYear: boolean;
   hasExperience: boolean;
-}): { score: number; entries: number; quantified: number; quantifiedExample: string; deductions: string[]; suggestions: string[] } {
+}): { score: number; entries: number; quantified: number; actionVerbs: number; quantifiedExample: string; deductions: string[]; suggestions: string[] } {
   const { expLines, expBullets, hasRecentYear, hasExperience } = opts;
   const deductions: string[] = [];
   const suggestions: string[] = [];
@@ -455,7 +483,7 @@ function scoreExperience(opts: {
   if (!hasExperience) {
     deductions.push("No Work Experience section found (−25 points).");
     suggestions.push("Add a Work Experience section with your roles, employers, and dates.");
-    return { score: 0, entries: 0, quantified: 0, quantifiedExample: "", deductions, suggestions };
+    return { score: 0, entries: 0, quantified: 0, actionVerbs: 0, quantifiedExample: "", deductions, suggestions };
   }
 
   const datedLines = expLines.filter((l) => /\b(19|20)\d{2}\b/.test(l));
@@ -499,6 +527,7 @@ function scoreExperience(opts: {
     score: clamp(25 + entriesScore + quantifiedScore + verbScore + recentScore),
     entries,
     quantified: quantified.length,
+    actionVerbs: withVerbs.length,
     quantifiedExample: example.length > 90 ? `${example.slice(0, 87)}…` : example,
     deductions,
     suggestions,
@@ -928,6 +957,24 @@ export function analyzeResume(text: string, options: AnalyzeOptions): AnalysisOu
     });
   }
 
+  // Raw signals for derived views (Recruiter Sim, Resume DNA, Benchmark).
+  // Every one is a count measured from this resume's text — nothing here
+  // is a constant, a cohort average, or another resume's number.
+  const leadershipTerms = LEADERSHIP_TERMS.filter((t) => containsTerm(text, t));
+  const expYears = [
+    ...new Set(expLines.flatMap((l) => l.match(YEAR_RE) ?? []).map(Number)),
+  ];
+  const experienceSpanYears =
+    expYears.length >= 2 ? Math.max(...expYears) - Math.min(...expYears) : 0;
+  const signals: ResumeSignals = {
+    experienceBullets: expBullets.length,
+    quantifiedBullets: experience.quantified,
+    actionVerbBullets: experience.actionVerbs,
+    leadershipTerms,
+    experienceSpanYears,
+    summaryWords: sumWords,
+  };
+
   return {
     ok: true,
     analysis: {
@@ -948,6 +995,7 @@ export function analyzeResume(text: string, options: AnalyzeOptions): AnalysisOu
       wordCount,
       pageEstimate,
       sectionsFound,
+      signals,
       targetRole: role ? role.id : null,
       matchedAgainstJobDescription: kw.fromJobDescription,
       isJobSpecific: kw.fromJobDescription,
