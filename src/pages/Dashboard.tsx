@@ -1,83 +1,236 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Radar, RadarChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis,
-  BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip, Area, AreaChart, CartesianGrid
+  BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid
 } from "recharts";
 import {
-  TrendingUp, Trophy, Target, Flame, Sparkles, CheckCircle2, AlertTriangle,
-  Zap, FileText, Brain, ArrowUpRight, Download
+  Target, Sparkles, CheckCircle2, AlertTriangle,
+  FileText, Brain, ArrowUpRight, Download, Lightbulb
 } from "lucide-react";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Reveal } from "@/components/app/Reveal";
 import { SectionCard } from "@/components/app/SectionCard";
 import { ScoreRing } from "@/components/ScoreRing";
-import { UploadZone } from "@/components/UploadZone";
+import { UploadZone, type ResumeUploadResult } from "@/components/UploadZone";
 import { CopilotPanel } from "@/components/CopilotPanel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Link } from "react-router-dom";
 import { usePageTitle } from "@/hooks/usePageTitle";
-import type { AtsAnalysis, AtsDimensions } from "@/lib/ats-analyzer";
+import { useAuth } from "@/components/auth/auth-context";
+import {
+  TARGET_ROLES,
+  type AtsAnalysis,
+  type AtsDimensions,
+  type CategoryKey,
+} from "@/lib/ats-analyzer";
+import {
+  EMPTY_METRICS,
+  ResumeStoreError,
+  analysisContentHash,
+  detectStoreStatus,
+  getCurrentUserId,
+  getDashboardMetrics,
+  loadLatestAnalysis,
+  resumeContentHash,
+  saveAnalysis,
+  saveResume,
+  type DashboardMetrics,
+  type StoreStatus,
+} from "@/lib/resume-store";
 
-/** Persona words for the two strongest dimensions of a real analysis. */
-const DNA_LABELS: Record<keyof AtsDimensions, string> = {
+/** Persona words for the strongest dimensions of a real analysis. */
+const DNA_LABELS: Record<CategoryKey, string> = {
   keywords: "Keyword-Rich",
+  experience: "Experienced",
+  education: "Well-Qualified",
+  projects: "Project-Driven",
   formatting: "Well-Formatted",
-  impact: "Impact-Driven",
-  clarity: "Clear Communicator",
-  leadership: "Strategic Leader",
-  relevance: "On-Target",
+  sections: "Complete",
+  contact: "Reachable",
 };
 
-const skillTrend = [
-  { m: "Jan", rising: 30, falling: 20 },
-  { m: "Feb", rising: 42, falling: 24 },
-  { m: "Mar", rising: 55, falling: 22 },
-  { m: "Apr", rising: 64, falling: 28 },
-  { m: "May", rising: 78, falling: 26 },
-  { m: "Jun", rising: 88, falling: 30 },
+const RADAR_AXES: { key: CategoryKey; axis: string }[] = [
+  { key: "keywords", axis: "Keywords" },
+  { key: "experience", axis: "Experience" },
+  { key: "education", axis: "Education" },
+  { key: "projects", axis: "Projects" },
+  { key: "formatting", axis: "Formatting" },
+  { key: "sections", axis: "Sections" },
+  { key: "contact", axis: "Contact" },
 ];
-const achievementsBase = [
-  { name: "First Upload", unlocked: false },
-  { name: "Score 90+", unlocked: false },
-  { name: "ATS Master", unlocked: true },
-  { name: "Streak: 7d", unlocked: true },
-  { name: "DNA Decoded", unlocked: false },
-  { name: "Interview Ready", unlocked: false },
-];
+
+type SaveNote = "saved" | "deduped" | "session-only" | "save-failed" | null;
+
+const SAVE_NOTES: Record<Exclude<SaveNote, null>, string> = {
+  saved: "Saved to your history.",
+  deduped: "This exact analysis was already saved — showing the saved result.",
+  "session-only": "Shown for this session only — it is not saved.",
+  "save-failed": "Analysis complete, but saving failed — showing this session only.",
+};
 
 export default function Dashboard() {
   usePageTitle("Dashboard · ResumeIQ");
-  // The only analysis state: null until a real resume has been uploaded and
-  // scored. Nothing on this page renders a score before that.
+  const { user } = useAuth();
+
+  // The current analysis: from this session's upload, or the user's latest
+  // saved analysis restored on load. Null until a real resume has been
+  // uploaded and scored — nothing on this page renders a score before that.
   const [result, setResult] = useState<AtsAnalysis | null>(null);
   const [jobDescription, setJobDescription] = useState("");
+  const [targetRole, setTargetRole] = useState("");
+  const [storeStatus, setStoreStatus] = useState<StoreStatus>("not-configured");
+  const [storeLoading, setStoreLoading] = useState(true);
+  const [metrics, setMetrics] = useState<DashboardMetrics>(EMPTY_METRICS);
+  const [saveNote, setSaveNote] = useState<SaveNote>(null);
+
+  // Load the user's saved history on mount: metrics + latest analysis.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const status = await detectStoreStatus();
+      if (cancelled) return;
+      setStoreStatus(status);
+      if (status !== "ready" || !user) {
+        setStoreLoading(false);
+        return;
+      }
+      try {
+        const [m, latest] = await Promise.all([
+          getDashboardMetrics(user.id),
+          loadLatestAnalysis(user.id),
+        ]);
+        if (cancelled) return;
+        setMetrics(m);
+        if (latest) setResult(latest.analysis);
+      } catch (e) {
+        if (cancelled) return;
+        // History is unavailable — the page still works session-only.
+        if (e instanceof ResumeStoreError && e.kind === "tables-missing") {
+          setStoreStatus("tables-missing");
+        } else {
+          setStoreStatus("unavailable");
+        }
+      } finally {
+        if (!cancelled) setStoreLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const handleUploadComplete = useCallback(
+    async (upload: ResumeUploadResult) => {
+      setResult(upload.analysis);
+      setSaveNote(null);
+      if (storeStatus !== "ready" || !user) {
+        setSaveNote("session-only");
+        return;
+      }
+      try {
+        const userId = await getCurrentUserId();
+        const rHash = await resumeContentHash(upload.extractedText);
+        const { row: resume } = await saveResume(
+          {
+            filename: upload.filename,
+            fileType: upload.fileType,
+            fileSize: upload.fileSize,
+            extractedText: upload.extractedText,
+            contentHash: rHash,
+          },
+          userId,
+        );
+        const aHash = await analysisContentHash(
+          upload.extractedText,
+          upload.jobDescription,
+          upload.targetRole,
+        );
+        const { deduped } = await saveAnalysis(
+          {
+            resumeId: resume.id,
+            userId,
+            targetRole: upload.targetRole,
+            jobDescription: upload.jobDescription,
+            contentHash: aHash,
+            analysis: upload.analysis,
+          },
+        );
+        setSaveNote(deduped ? "deduped" : "saved");
+        setMetrics(await getDashboardMetrics(userId));
+      } catch {
+        // The analysis itself succeeded — only saving failed.
+        setSaveNote("save-failed");
+      }
+    },
+    [storeStatus, user],
+  );
+
   const analyzed = result !== null;
 
-  // Derived from the real result — no hardcoded numbers anywhere below.
-  const radarData = result
-    ? (["keywords", "formatting", "impact", "clarity", "leadership", "relevance"] as const).map((key) => ({
-        axis: key[0].toUpperCase() + key.slice(1),
-        v: result.dimensions[key],
-      }))
-    : [];
+  // Metrics shown in the strip: database values when the store is ready,
+  // otherwise this session's real result, otherwise honest zeros.
+  const display: DashboardMetrics =
+    storeStatus === "ready"
+      ? metrics
+      : result
+        ? {
+            resumeCount: metrics.resumeCount,
+            analysisCount: metrics.analysisCount,
+            latestScore: result.overall,
+            averageScore: result.overall,
+            skillsScore: result.dimensions.keywords,
+            experienceScore: result.dimensions.experience,
+            formattingScore: result.dimensions.formatting,
+            improvement: null,
+            lastAnalyzedAt: null,
+          }
+        : EMPTY_METRICS;
+
+  const radarData = result ? RADAR_AXES.map(({ key, axis }) => ({ axis, v: result.dimensions[key] })) : [];
   const atsBars = result ? result.atsEstimates.map((e) => ({ name: e.engine, score: e.score })) : [];
   const dnaTitle = result
-    ? (Object.entries(result.dimensions) as [keyof AtsDimensions, number][])
+    ? (Object.entries(result.dimensions) as [CategoryKey, number][])
         .sort((a, b) => b[1] - a[1])
         .slice(0, 2)
         .map(([key]) => DNA_LABELS[key])
         .join(" · ")
     : "";
-  const achievements = achievementsBase.map((a) =>
-    a.name === "First Upload"
-      ? { ...a, unlocked: analyzed }
-      : a.name === "Score 90+"
-        ? { ...a, unlocked: (result?.overall ?? 0) >= 90 }
-        : a,
-  );
+  const roleLabel = result?.targetRole
+    ? (TARGET_ROLES.find((r) => r.id === result.targetRole)?.label ?? result.targetRole)
+    : null;
+
+  const metricTiles: { label: string; value: string; hint: string }[] = [
+    { label: "ATS Score", value: String(display.latestScore ?? 0), hint: "Latest analysis" },
+    { label: "Skills Match", value: String(display.skillsScore ?? 0), hint: "Keyword score" },
+    { label: "Experience", value: String(display.experienceScore ?? 0), hint: "Experience score" },
+    { label: "Formatting", value: String(display.formattingScore ?? 0), hint: "Formatting score" },
+    { label: "Resumes", value: String(display.resumeCount), hint: "Uploaded" },
+    { label: "Analyses", value: String(display.analysisCount), hint: "Completed" },
+    { label: "Average Score", value: String(display.averageScore ?? 0), hint: "All analyses" },
+    {
+      label: "Improvement",
+      value:
+        display.improvement === null
+          ? "—"
+          : `${display.improvement > 0 ? "+" : ""}${display.improvement}`,
+      hint: "vs previous analysis",
+    },
+  ];
+
+  const statusLine = storeLoading
+    ? "Loading your history…"
+    : storeStatus === "ready"
+      ? display.lastAnalyzedAt
+        ? `From your saved history · last analysis ${new Date(display.lastAnalyzedAt).toLocaleDateString()}`
+        : "From your saved history."
+      : storeStatus === "tables-missing"
+        ? "History isn't saved yet — the database tables aren't set up. Analyses still run and show for this session."
+        : storeStatus === "not-configured"
+          ? "History isn't available — Supabase isn't configured in this build."
+          : "Couldn't reach your history right now — showing this session only.";
 
   return (
     <div className="min-h-screen text-foreground">
@@ -96,22 +249,65 @@ export default function Dashboard() {
           />
         </Reveal>
 
+        {/* Metrics strip — real values from the database, honest zeros until data exists */}
+        <Reveal delay={0.05}>
+          <SectionCard>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {metricTiles.map((t) => (
+                <div key={t.label} className="rounded-2xl bg-white/5 p-3 sm:p-4">
+                  <div className="text-[11px] uppercase tracking-[0.18em] text-white/45">{t.label}</div>
+                  <div className="text-2xl sm:text-3xl font-bold text-white mt-1">{t.value}</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">{t.hint}</div>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground mt-3">
+              {analyzed || display.analysisCount > 0
+                ? statusLine
+                : "Upload a resume to see your ATS score. Every number above starts at 0 until a real analysis exists."}
+              {saveNote && ` ${SAVE_NOTES[saveNote]}`}
+            </p>
+          </SectionCard>
+        </Reveal>
+
         {!analyzed || !result ? (
           <Reveal delay={0.05}>
             <SectionCard className="p-4 sm:p-8">
-              <div className="mb-5 text-left">
-                <label htmlFor="job-description" className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-                  Target role — paste a job description (optional)
-                </label>
-                <Textarea
-                  id="job-description"
-                  value={jobDescription}
-                  onChange={(e) => setJobDescription(e.target.value)}
-                  placeholder="Paste the job description here to score this resume against that specific role. Leave it blank for a general check."
-                  className="mt-2 min-h-[110px]"
-                />
+              <div className="mb-5 text-left space-y-4">
+                <div>
+                  <label htmlFor="target-role" className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
+                    Target role (optional)
+                  </label>
+                  <select
+                    id="target-role"
+                    value={targetRole}
+                    onChange={(e) => setTargetRole(e.target.value)}
+                    className="mt-2 w-full rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white outline-none focus:border-white/30"
+                  >
+                    <option value="" className="bg-zinc-900">No specific role — general assessment</option>
+                    {TARGET_ROLES.map((r) => (
+                      <option key={r.id} value={r.id} className="bg-zinc-900">{r.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="job-description" className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
+                    Paste a job description (optional)
+                  </label>
+                  <Textarea
+                    id="job-description"
+                    value={jobDescription}
+                    onChange={(e) => setJobDescription(e.target.value)}
+                    placeholder="Paste the job description here to score this resume against that specific role. Leave it blank for a general check."
+                    className="mt-2 min-h-[110px]"
+                  />
+                </div>
               </div>
-              <UploadZone jobDescription={jobDescription} onComplete={(r) => setResult(r)} />
+              <UploadZone
+                jobDescription={jobDescription}
+                targetRole={targetRole || undefined}
+                onComplete={(r) => void handleUploadComplete(r)}
+              />
             </SectionCard>
           </Reveal>
         ) : (
@@ -126,6 +322,13 @@ export default function Dashboard() {
                   <div className="mt-2 text-sm font-medium truncate max-w-[220px]">{result.filename}</div>
                   <div className="text-xs text-muted-foreground mt-1">
                     {result.wordCount} words · about {result.pageEstimate} page{result.pageEstimate === 1 ? "" : "s"}
+                  </div>
+                  <div className="mt-2">
+                    {result.isJobSpecific ? (
+                      <Badge>Job-specific match{roleLabel ? ` · ${roleLabel}` : ""}</Badge>
+                    ) : (
+                      <Badge>General assessment{roleLabel ? ` · ${roleLabel} profile` : ""}</Badge>
+                    )}
                   </div>
                 </div>
               </SectionCard>
@@ -152,12 +355,53 @@ export default function Dashboard() {
             </div>
             </Reveal>
 
+            {/* Score breakdown — every point explained */}
+            <Reveal delay={0.05}>
+              <SectionCard>
+                <div className="flex items-center justify-between mb-1">
+                  <h3 className="text-xl font-semibold">Score breakdown</h3>
+                  <span className="text-xs text-muted-foreground">Final score = sum of (category score × weight)</span>
+                </div>
+                <p className="text-xs text-muted-foreground mb-4">
+                  Each category is scored 0–100, then weighted. The points below add up to the overall score of {result.overall}.
+                </p>
+                <div className="space-y-4">
+                  {result.breakdown.map((b) => (
+                    <div key={b.key} className="rounded-2xl bg-white/5 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-semibold">{b.label}</div>
+                        <div className="text-sm text-muted-foreground">
+                          <span className="text-white font-semibold">{b.points}</span> / {b.maxPoints} points
+                          <span className="text-white/45"> · weight {b.weight}% · score {b.score}/100</span>
+                        </div>
+                      </div>
+                      <div className="h-1.5 mt-2 rounded-full bg-white/10 overflow-hidden">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${b.score}%` }}
+                          transition={{ duration: 0.8 }}
+                          className="h-full bg-white"
+                        />
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-2">{b.criteria}</p>
+                      {b.deductions.map((d, i) => (
+                        <p key={i} className="text-xs text-amber-200/90 mt-1">− {d}</p>
+                      ))}
+                      {b.suggestions.map((s, i) => (
+                        <p key={i} className="text-xs text-white/70 mt-1">→ {s}</p>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </SectionCard>
+            </Reveal>
+
             {/* Insights + ATS bars */}
             <Reveal delay={0.05}>
             <div className="grid lg:grid-cols-3 gap-4">
               <SectionCard className="lg:col-span-2">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-xl font-semibold flex items-center gap-2"><Shield className="h-5 w-5 text-white" />ATS Battlefield</h3>
+                  <h3 className="text-xl font-semibold flex items-center gap-2"><Sparkles className="h-5 w-5 text-white" />ATS Battlefield</h3>
                   <span className="text-xs text-muted-foreground">Estimated compatibility</span>
                 </div>
                 <div className="h-[260px]">
@@ -205,38 +449,107 @@ export default function Dashboard() {
             </div>
             </Reveal>
 
-            {/* Skill trend + interview + gamification */}
-            <Reveal delay={0.1}>
-            <div className="grid lg:grid-cols-3 gap-4">
-              <SectionCard className="lg:col-span-2">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-xl font-semibold flex items-center gap-2"><TrendingUp className="h-5 w-5 text-white" />Skill Gap Forecast</h3>
-                  <span className="text-xs text-muted-foreground">Next 6 months</span>
+            {/* Job match + recommendations */}
+            <Reveal delay={0.05}>
+              <SectionCard>
+                <h3 className="text-xl font-semibold flex items-center gap-2 mb-1">
+                  <Lightbulb className="h-5 w-5 text-white" />
+                  {result.isJobSpecific ? "Job-specific match" : "General assessment"}
+                </h3>
+                <p className="text-xs text-muted-foreground mb-4">
+                  {result.isJobSpecific
+                    ? "Scored against the pasted job description. Matched terms are quoted from the description; missing terms are the ones the description asks for and this resume does not show."
+                    : "No job description was pasted, so this is a general resume-quality and ATS-readiness assessment — not a job-specific match. Paste a job description above to get a job-specific report."}
+                </p>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <div className="text-xs uppercase tracking-[0.18em] text-white/45 mb-2">
+                      Matched keywords ({result.matchedKeywords.length})
+                    </div>
+                    {result.matchedKeywords.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {result.matchedKeywords.map((k) => (
+                          <span key={k} className="text-xs px-2.5 py-1 rounded-full bg-white/10 text-white">{k}</span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No keywords matched.</p>
+                    )}
+                    <div className="text-xs uppercase tracking-[0.18em] text-white/45 mt-4 mb-2">
+                      Matched skills ({result.matchedSkills.length})
+                    </div>
+                    {result.matchedSkills.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {result.matchedSkills.map((k) => (
+                          <span key={k} className="text-xs px-2.5 py-1 rounded-full bg-white/10 text-white">{k}</span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No skills matched.</p>
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-xs uppercase tracking-[0.18em] text-white/45 mb-2">
+                      Missing keywords ({result.missingKeywords.length})
+                    </div>
+                    {result.missingKeywords.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {result.missingKeywords.map((k) => (
+                          <span key={k} className="text-xs px-2.5 py-1 rounded-full bg-amber-400/10 text-amber-200">{k}</span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Nothing missing — every required term was found.</p>
+                    )}
+                    <div className="text-xs uppercase tracking-[0.18em] text-white/45 mt-4 mb-2">
+                      Missing skills ({result.missingSkills.length})
+                    </div>
+                    {result.missingSkills.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {result.missingSkills.map((k) => (
+                          <span key={k} className="text-xs px-2.5 py-1 rounded-full bg-amber-400/10 text-amber-200">{k}</span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No skills missing.</p>
+                    )}
+                  </div>
                 </div>
-                <div className="h-[240px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={skillTrend}>
-                      <defs>
-                        <linearGradient id="rising" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="hsl(0 0% 100%)" stopOpacity={0.5}/>
-                          <stop offset="100%" stopColor="hsl(0 0% 100%)" stopOpacity={0}/>
-                        </linearGradient>
-                        <linearGradient id="falling" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="hsl(0 0% 100% / 0.45)" stopOpacity={0.35}/>
-                          <stop offset="100%" stopColor="hsl(0 0% 100% / 0.45)" stopOpacity={0}/>
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                      <XAxis dataKey="m" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} axisLine={false} tickLine={false} />
-                      <Tooltip contentStyle={{ background: "hsl(220 18% 8%)", border: "1px solid hsl(0 0% 100% / 0.12)", borderRadius: 12 }} />
-                      <Area type="monotone" dataKey="rising" stroke="hsl(0 0% 100% / 0.9)" fill="url(#rising)" strokeWidth={2} />
-                      <Area type="monotone" dataKey="falling" stroke="hsl(0 0% 100% / 0.45)" fill="url(#falling)" strokeWidth={2} />
-                    </AreaChart>
-                  </ResponsiveContainer>
+                <div className="mt-5">
+                  <div className="text-xs uppercase tracking-[0.18em] text-white/45 mb-2">
+                    Experience relevance — {result.dimensions.experience}/100
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {result.dimensions.experience >= 70
+                      ? "Experience reads as relevant: dated roles with quantified results."
+                      : result.dimensions.experience >= 40
+                        ? "Experience is partly relevant — add dates and quantified results to the roles that match this job."
+                        : "Experience reads as thin or unclear for this role — add dated roles with concrete responsibilities and results."}
+                  </p>
+                </div>
+                <div className="mt-5">
+                  <div className="text-xs uppercase tracking-[0.18em] text-white/45 mb-2">Recommendations</div>
+                  {result.recommendations.length > 0 ? (
+                    <ul className="space-y-2.5">
+                      {result.recommendations.map((r, i) => (
+                        <li key={i} className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/5">
+                          <Lightbulb className="h-4 w-4 mt-0.5 text-white shrink-0" />
+                          <span className="text-sm">
+                            {r.text}
+                            <span className="block text-xs text-muted-foreground mt-0.5">Why: {r.evidence}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No major weaknesses found — this resume covers the checks above.</p>
+                  )}
                 </div>
               </SectionCard>
+            </Reveal>
 
+            {/* Interview predictor */}
+            <Reveal delay={0.1}>
               <SectionCard>
                 <h3 className="text-xl font-semibold flex items-center gap-2 mb-1"><Target className="h-5 w-5 text-white" />Interview Predictor</h3>
                 <p className="text-xs text-muted-foreground mb-4">
@@ -251,45 +564,12 @@ export default function Dashboard() {
                 <p className="text-xs text-muted-foreground mt-3">
                   Rough estimate from your overall score — not a prediction from hiring data.
                 </p>
-                <div className="mt-4 space-y-1.5 text-sm">
-                  <div className="flex items-center gap-2 text-muted-foreground"><Zap className="h-3.5 w-3.5 text-white" />3 mock questions ready</div>
-                  <Link to="/recruiter-sim" className="inline-flex items-center gap-1 text-white hover:underline">
+                <div className="mt-4">
+                  <Link to="/recruiter-sim" className="inline-flex items-center gap-1 text-white hover:underline text-sm">
                     Run recruiter sim <ArrowUpRight className="h-3 w-3" />
                   </Link>
                 </div>
               </SectionCard>
-            </div>
-            </Reveal>
-
-            {/* Gamification */}
-            <Reveal delay={0.05}>
-            <SectionCard>
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xl font-semibold flex items-center gap-2"><Trophy className="h-5 w-5 text-white" />Career Progression</h3>
-                <div className="flex items-center gap-4 text-sm">
-                  <div className="flex items-center gap-1.5"><Flame className="h-4 w-4 text-white" />7-day streak</div>
-                  <div className="font-mono">Lv. 12 · 2,840 XP</div>
-                </div>
-              </div>
-              <div className="h-2 rounded-full bg-white/10 overflow-hidden mb-5">
-                <motion.div initial={{ width: 0 }} animate={{ width: "68%" }} transition={{ duration: 1.2 }} className="h-full bg-white" />
-              </div>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-                {achievements.map((a, i) => (
-                  <motion.div
-                    key={a.name}
-                    initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}
-                    transition={{ delay: i * 0.05 }}
-                    className={`aspect-square rounded-2xl flex flex-col items-center justify-center p-2 text-center ${
-                      a.unlocked ? "liquid-glass text-white" : "bg-white/5 text-white/40 opacity-60"
-                    }`}
-                  >
-                    <Trophy className="h-5 w-5 mb-1" />
-                    <div className="text-[10px] font-semibold leading-tight">{a.name}</div>
-                  </motion.div>
-                ))}
-              </div>
-            </SectionCard>
             </Reveal>
 
             <Reveal delay={0.1}>
@@ -317,9 +597,4 @@ export default function Dashboard() {
       <CopilotPanel />
     </div>
   );
-}
-
-function Shield(props: any) {
-  // small inline so we don't pull another icon import
-  return <Sparkles {...props} />;
 }

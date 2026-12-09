@@ -4,6 +4,17 @@ import { UploadCloud, FileText, Loader2, CheckCircle2, AlertTriangle } from "luc
 import { readResumeFile, parseResumeBytes, ResumeTextError } from "@/lib/resume-text";
 import { analyzeResume, type AtsAnalysis } from "@/lib/ats-analyzer";
 
+/** Everything the Dashboard needs to display — and optionally save — one upload. */
+export interface ResumeUploadResult {
+  analysis: AtsAnalysis;
+  extractedText: string;
+  filename: string;
+  fileType: string;
+  fileSize: number;
+  jobDescription: string;
+  targetRole: string | null;
+}
+
 type Stage = "idle" | "reading" | "extracting" | "analyzing" | "done" | "error";
 const labels: Record<Stage, string> = {
   idle: "Drop your resume here",
@@ -26,9 +37,11 @@ const progress: Record<Stage, string> = {
 export const UploadZone = ({
   onComplete,
   jobDescription,
+  targetRole,
 }: {
-  onComplete?: (result: AtsAnalysis) => void;
+  onComplete?: (result: ResumeUploadResult) => void;
   jobDescription?: string;
+  targetRole?: string;
 }) => {
   const [stage, setStage] = useState<Stage>("idle");
   const [filename, setFilename] = useState<string>("");
@@ -49,12 +62,24 @@ export const UploadZone = ({
       setStage("analyzing");
       // Let the analyzing stage paint before the (fast, synchronous) analysis.
       await new Promise((r) => setTimeout(r, 350));
-      const outcome = analyzeResume(text, { filename: file.name, jobDescription });
+      const outcome = analyzeResume(text, {
+        filename: file.name,
+        jobDescription,
+        targetRole,
+      });
       if (!outcome.ok) {
         throw new ResumeTextError(outcome.reason, "empty");
       }
       setStage("done");
-      onComplete?.(outcome.analysis);
+      onComplete?.({
+        analysis: outcome.analysis,
+        extractedText: text,
+        filename: file.name,
+        fileType: bytes.ext,
+        fileSize: file.size,
+        jobDescription: jobDescription ?? "",
+        targetRole: targetRole ?? null,
+      });
     } catch (e) {
       setError(
         e instanceof ResumeTextError
@@ -63,7 +88,7 @@ export const UploadZone = ({
       );
       setStage("error");
     }
-  }, [onComplete, jobDescription]);
+  }, [onComplete, jobDescription, targetRole]);
 
   const reset = useCallback(() => {
     setStage("idle");

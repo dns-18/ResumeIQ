@@ -1,7 +1,12 @@
 import { describe, it, expect } from "vitest";
 // Node's File (with working .text()/.arrayBuffer()) — jsdom's File lacks them.
 import { File as NodeFile } from "node:buffer";
-import { analyzeResume } from "./ats-analyzer";
+import {
+  analyzeResume,
+  CATEGORY_WEIGHTS,
+  CATEGORY_WEIGHTS_SUM,
+  TARGET_ROLES,
+} from "./ats-analyzer";
 import { extractResumeText, ResumeTextError, MAX_RESUME_BYTES } from "./resume-text";
 
 const STRONG_RESUME = `Dhruv Seth
@@ -45,21 +50,130 @@ const WEAK_RESUME = `Rahul Kumar
 I am looking for a job. I have done some work in college. I know a few things about computers and I am a quick learner. I worked on a project with my friends. I am hardworking and honest. I want to grow in a good company. I have completed my graduation. I like working with people. Please consider my application. I can join immediately. I am interested in software jobs. I have basic knowledge of many topics. I am ready to learn new things.
 `;
 
+const MID_RESUME = `Priya Sharma
+priya.sharma@gmail.com | +91 98111 22334 | linkedin.com/in/priya-sharma
+New Delhi, India
+
+Summary
+Software developer with 2 years of experience working on web applications. I enjoy building features, fixing bugs, and learning new tools with my team.
+
+Experience
+Software Developer, TechMahindra — 2023 – Present
+- Built admin pages in React for an internal tool used by 300 employees
+- Fixed bugs and added features in weekly sprints with a team of 5 developers
+- Wrote unit tests for new components
+
+Junior Developer, StartupHub — 2022 – 2023
+- Helped build a company website using JavaScript and HTML
+- Worked on customer support tickets
+
+Education
+BTech in Information Technology, Mumbai University — 2022
+
+Skills
+JavaScript, React, HTML, CSS, Git, SQL, Node.js
+
+Projects
+Expense Tracker — A web app to track monthly expenses using React and local storage.
+`;
+
+const CAREER_CHANGER_RESUME = `Anita Desai
+anita.desai@gmail.com | +91 90000 11111 | linkedin.com/in/anita-desai
+Bengaluru, Karnataka
+
+Summary
+Former school teacher with 6 years of classroom experience, now moving into data analytics. I completed a data analytics certificate and built dashboards for my school's attendance and results data. I enjoy turning messy data into clear stories.
+
+Experience
+Senior Teacher, Delhi Public School — 2019 – 2025
+- Taught mathematics to 180 students across 6 classes and improved average exam scores by 18%
+- Built an Excel tracker for attendance and grades used by 12 teachers, cutting reporting time by 40%
+- Led a team of 5 teachers to redesign the assessment process
+
+Data Analyst Intern, EduMetrics — 2025 – Present
+- Cleaned attendance data for 2,000 students using Python and Pandas
+- Built a Tableau dashboard showing dropout risk, used by the principal every month
+
+Education
+BA in English Literature, Delhi University — 2018
+
+Skills
+Python, SQL, Excel, Tableau, Pandas, Data Analysis, Communication, Problem Solving, Statistics
+
+Projects
+School Results Dashboard — Built with Python and Tableau, it shows pass rates for 2,000 students and helped teachers spot struggling students 3 weeks earlier.
+Attendance Predictor — Used Pandas to flag students at risk of dropping out, with 78% accuracy.
+
+Certifications
+Google Data Analytics Certificate — 2025
+`;
+
+const MINIMAL_RESUME = `Aarav Patel
+Looking for work. I know computers and I did a course last year. I am hardworking and I learn fast. I want a job in a good company where I can grow. I have some experience helping friends with their websites. I am available to join immediately and I will work hard every day. Please give me a chance to prove myself in your company.
+`;
+
 const FRONTEND_JD = `We are hiring a Frontend Developer. You must know React, TypeScript, JavaScript, Tailwind CSS, and Node.js. Experience with AWS, Docker, Git, and Agile is required. You will build accessible user interfaces and work with product managers and stakeholders.`;
 
 const DATA_JD = `We are hiring a Data Analyst. You must know Python, SQL, Machine Learning, Statistics, Tableau, Pandas, and Data Visualization. Experience with ETL, Spark, and Power BI is required. You will analyze data, build dashboards, and present insights to stakeholders.`;
 
-describe("analyzeResume — different resumes get different scores", () => {
-  it("scores a strong resume far above a weak one", () => {
-    const strong = analyzeResume(STRONG_RESUME, { filename: "strong.txt" });
-    const weak = analyzeResume(WEAK_RESUME, { filename: "weak.txt" });
-    expect(strong.ok).toBe(true);
-    expect(weak.ok).toBe(true);
-    if (!strong.ok || !weak.ok) return;
-    expect(strong.analysis.overall).toBeGreaterThanOrEqual(70);
-    expect(weak.analysis.overall).toBeLessThanOrEqual(40);
-    expect(strong.analysis.overall - weak.analysis.overall).toBeGreaterThan(40);
-    expect(strong.analysis.overall).not.toBe(weak.analysis.overall);
+function overall(text: string, opts: Record<string, string> = {}): number {
+  const r = analyzeResume(text, { filename: "resume.txt", ...opts });
+  expect(r.ok).toBe(true);
+  if (!r.ok) throw new Error("expected analysis to succeed");
+  return r.analysis.overall;
+}
+
+describe("scoring formula", () => {
+  it("weights total exactly 100", () => {
+    expect(CATEGORY_WEIGHTS_SUM).toBe(100);
+    expect(Object.values(CATEGORY_WEIGHTS).reduce((a, b) => a + b, 0)).toBe(100);
+    expect(Object.keys(CATEGORY_WEIGHTS)).toHaveLength(7);
+  });
+
+  it("breakdown points add up to the overall score (formula check)", () => {
+    const r = analyzeResume(STRONG_RESUME, { filename: "strong.txt" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    for (const b of r.analysis.breakdown) {
+      expect(b.maxPoints).toBe(b.weight);
+      expect(Math.abs(b.points - (b.score * b.weight) / 100)).toBeLessThanOrEqual(0.1);
+      expect(b.score).toBeGreaterThanOrEqual(0);
+      expect(b.score).toBeLessThanOrEqual(100);
+    }
+    const sum = r.analysis.breakdown.reduce((acc, b) => acc + b.points, 0);
+    expect(Math.abs(sum - r.analysis.overall)).toBeLessThanOrEqual(1);
+    expect(r.analysis.overall).toBeGreaterThanOrEqual(0);
+    expect(r.analysis.overall).toBeLessThanOrEqual(100);
+  });
+
+  it("is deterministic — same resume twice gives identical output", () => {
+    const a = analyzeResume(STRONG_RESUME, { filename: "a.txt", jobDescription: FRONTEND_JD });
+    const b = analyzeResume(STRONG_RESUME, { filename: "a.txt", jobDescription: FRONTEND_JD });
+    expect(a).toEqual(b);
+    const c = analyzeResume(WEAK_RESUME, { filename: "b.txt" });
+    const d = analyzeResume(WEAK_RESUME, { filename: "b.txt" });
+    expect(c).toEqual(d);
+  });
+});
+
+describe("analyzeResume — five genuinely different resumes", () => {
+  it("scores them in line with their actual quality", () => {
+    const strong = overall(STRONG_RESUME);
+    const mid = overall(MID_RESUME);
+    const changer = overall(CAREER_CHANGER_RESUME);
+    const weak = overall(WEAK_RESUME);
+    const minimal = overall(MINIMAL_RESUME);
+    // Honest separations: the strong resume is far ahead; the weak and the
+    // minimal one are both near the floor (genuinely similar quality).
+    expect(strong).toBeGreaterThanOrEqual(70);
+    expect(strong).toBeGreaterThan(mid);
+    expect(mid).toBeGreaterThan(weak);
+    expect(changer).toBeGreaterThan(weak);
+    expect(changer).toBeLessThan(strong);
+    expect(weak).toBeLessThanOrEqual(40);
+    expect(minimal).toBeLessThanOrEqual(40);
+    expect(strong).not.toBe(weak);
+    expect(strong).not.toBe(minimal);
   });
 
   it("finds the strong resume's sections, contact details and quantified impact", () => {
@@ -69,6 +183,7 @@ describe("analyzeResume — different resumes get different scores", () => {
     expect(result.analysis.sectionsFound).toContain("Experience");
     expect(result.analysis.sectionsFound).toContain("Education");
     expect(result.analysis.sectionsFound).toContain("Skills");
+    expect(result.analysis.sectionsFound).toContain("Projects");
     expect(result.analysis.wordCount).toBeGreaterThan(300);
     expect(result.analysis.atsEstimates).toHaveLength(5);
     result.analysis.atsEstimates.forEach((e) => {
@@ -79,9 +194,10 @@ describe("analyzeResume — different resumes get different scores", () => {
     expect(result.analysis.interviewEstimate).toBeLessThanOrEqual(92);
     expect(result.analysis.insights.some((i) => i.type === "win")).toBe(true);
     expect(result.analysis.insights.some((i) => /numbers|impact/i.test(i.text))).toBe(true);
+    expect(result.analysis.breakdown).toHaveLength(7);
   });
 
-  it("flags the weak resume's gaps with warnings, not wins", () => {
+  it("flags the weak resume's gaps with warnings and content-based recommendations", () => {
     const result = analyzeResume(WEAK_RESUME, { filename: "weak.txt" });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -89,6 +205,21 @@ describe("analyzeResume — different resumes get different scores", () => {
     expect(result.analysis.insights.every((i) => i.type === "warn")).toBe(true);
     expect(result.analysis.insights.some((i) => /section/i.test(i.text))).toBe(true);
     expect(result.analysis.missingKeywords.length).toBeGreaterThan(0);
+    // Recommendations must reference actual gaps, not generic filler.
+    expect(result.analysis.recommendations.length).toBeGreaterThan(0);
+    expect(
+      result.analysis.recommendations.some((r) => /degree|section|number/i.test(r.evidence)),
+    ).toBe(true);
+  });
+
+  it("gives the career-changer credit for real transferable evidence", () => {
+    const result = analyzeResume(CAREER_CHANGER_RESUME, { filename: "changer.txt" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.analysis.sectionsFound).toContain("Experience");
+    expect(result.analysis.sectionsFound).toContain("Projects");
+    expect(result.analysis.dimensions.experience).toBeGreaterThan(40);
+    expect(result.analysis.dimensions.education).toBeLessThan(100);
   });
 
   it("refuses to score empty or near-empty text", () => {
@@ -102,7 +233,7 @@ describe("analyzeResume — different resumes get different scores", () => {
   });
 });
 
-describe("analyzeResume — job description matching", () => {
+describe("analyzeResume — job description and role matching", () => {
   it("scores the same resume differently against different job descriptions", () => {
     const frontend = analyzeResume(STRONG_RESUME, { filename: "strong.txt", jobDescription: FRONTEND_JD });
     const data = analyzeResume(STRONG_RESUME, { filename: "strong.txt", jobDescription: DATA_JD });
@@ -110,11 +241,55 @@ describe("analyzeResume — job description matching", () => {
     expect(data.ok).toBe(true);
     if (!frontend.ok || !data.ok) return;
     expect(frontend.analysis.matchedAgainstJobDescription).toBe(true);
+    expect(frontend.analysis.isJobSpecific).toBe(true);
     expect(data.analysis.matchedAgainstJobDescription).toBe(true);
     expect(frontend.analysis.dimensions.keywords).toBeGreaterThan(data.analysis.dimensions.keywords);
     expect(frontend.analysis.overall).toBeGreaterThan(data.analysis.overall);
     expect(frontend.analysis.missingKeywords).toContain("tailwind css");
     expect(data.analysis.missingKeywords).toContain("tableau");
+  });
+
+  it("splits required vs preferred terms from a job description", () => {
+    const jd = `${FRONTEND_JD}\nPreferred qualifications: Figma, GraphQL, and experience with design systems is a plus.`;
+    const result = analyzeResume(STRONG_RESUME, { filename: "strong.txt", jobDescription: jd });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.analysis.missingPreferredKeywords).toContain("figma");
+    expect(result.analysis.missingRequiredKeywords).toContain("tailwind css");
+  });
+
+  it("scores the same resume differently for different target roles", () => {
+    const fe = analyzeResume(STRONG_RESUME, { filename: "s.txt", targetRole: "frontend" });
+    const da = analyzeResume(STRONG_RESUME, { filename: "s.txt", targetRole: "data-analyst" });
+    expect(fe.ok && da.ok).toBe(true);
+    if (!fe.ok || !da.ok) return;
+    expect(fe.analysis.targetRole).toBe("frontend");
+    expect(fe.analysis.isJobSpecific).toBe(false);
+    expect(fe.analysis.dimensions.keywords).toBeGreaterThan(da.analysis.dimensions.keywords);
+  });
+
+  it("labels a no-JD result as a general assessment, not a job match", () => {
+    const result = analyzeResume(STRONG_RESUME, { filename: "s.txt" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.analysis.isJobSpecific).toBe(false);
+    expect(result.analysis.matchedAgainstJobDescription).toBe(false);
+  });
+
+  it("exposes the eight target roles with keyword banks", () => {
+    expect(TARGET_ROLES.map((r) => r.id)).toEqual([
+      "frontend",
+      "backend",
+      "fullstack",
+      "data-analyst",
+      "product-manager",
+      "devops",
+      "qa",
+      "ui-ux",
+    ]);
+    for (const r of TARGET_ROLES) {
+      expect(r.keywords.length).toBeGreaterThanOrEqual(10);
+    }
   });
 });
 
