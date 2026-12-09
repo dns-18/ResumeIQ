@@ -9,8 +9,6 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 import { useAuth } from "@/components/auth/auth-context";
 import { useNavigate } from "react-router-dom";
 import { TARGET_ROLES } from "@/lib/ats-analyzer";
-import { canAccess, useSubscription, versionLimitFor } from "@/lib/subscription";
-import { UpgradePrompt } from "@/components/subscription/UpgradePrompt";
 import {
   ResumeStoreError,
   deleteResume,
@@ -34,13 +32,6 @@ export default function ResumeVersions() {
   usePageTitle("Versions · ResumeIQ");
   const { user } = useAuth();
   const navigate = useNavigate();
-  // Multi-version workflows are a Career Pro feature: Free keeps 1 version.
-  // The cap is enforced by a database trigger on the save path; this page
-  // blocks duplicate/new-version actions early with an upgrade prompt.
-  const { sub } = useSubscription();
-  const multiAllowed = canAccess("multi_version", sub);
-  const limit = versionLimitFor(sub);
-  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [versions, setVersions] = useState<ResumeWithLatest[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [storeStatus, setStoreStatus] = useState<StoreStatus>("not-configured");
@@ -83,10 +74,6 @@ export default function ResumeVersions() {
 
   const duplicate = async (v: ResumeWithLatest) => {
     if (!user) return;
-    if (!multiAllowed) {
-      setUpgradeOpen(true);
-      return;
-    }
     try {
       await duplicateResume(v.id, user.id);
       await refresh();
@@ -248,32 +235,7 @@ export default function ResumeVersions() {
             </Reveal>
           </>
         )}
-        {versions.length > 0 && (
-          <Reveal>
-            <SectionCard>
-              <p className="text-sm text-muted-foreground">
-                {Number.isFinite(limit)
-                  ? `Using ${versions.length} of ${limit} resume version${limit === 1 ? "" : "s"} on your current plan.`
-                  : `Using ${versions.length} resume version${versions.length === 1 ? "" : "s"} — unlimited on your current plan.`}
-                {!multiAllowed && (
-                  <>
-                    {" "}
-                    <button
-                      type="button"
-                      className="font-medium text-white underline underline-offset-2"
-                      onClick={() => setUpgradeOpen(true)}
-                    >
-                      Upgrade to Career Pro
-                    </button>{" "}
-                    for unlimited versions.
-                  </>
-                )}
-              </p>
-            </SectionCard>
-          </Reveal>
-        )}
       </main>
-      <UpgradePrompt feature="multi_version" open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </div>
   );
 }

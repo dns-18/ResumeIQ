@@ -1,10 +1,8 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Crown,
   Dna,
   Eye,
   FileText,
-  GraduationCap,
   Layers,
   LayoutDashboard,
   Linkedin,
@@ -13,7 +11,6 @@ import {
   Mic,
   Sparkles,
   TrendingUp,
-  Wand2,
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
@@ -28,12 +25,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/components/auth/auth-context";
-import { PLAN_NAMES, useSubscription } from "@/lib/subscription";
 import { cn } from "@/lib/utils";
 
 type NavItem = { to: string; label: string; title: string; icon: LucideIcon };
 
-/** The authenticated app routes, in task order. `title` feeds the topbar. */
+/** The 9 authenticated app routes, in task order. `title` feeds the topbar. */
 const APP_NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", title: "Dashboard", icon: LayoutDashboard },
   { to: "/recruiter-sim", label: "Recruiter Sim", title: "Recruiter Sim", icon: Eye },
@@ -44,25 +40,7 @@ const APP_NAV: NavItem[] = [
   { to: "/voice-builder", label: "Voice Builder", title: "Voice Builder", icon: Mic },
   { to: "/cover-letter", label: "Cover Letter", title: "Cover Letter", icon: FileText },
   { to: "/benchmark", label: "Benchmark", title: "Benchmark", icon: TrendingUp },
-  { to: "/rewrites", label: "Rewrites", title: "Advanced Rewrites", icon: Wand2 },
-  { to: "/interview-prep", label: "Interview Prep", title: "Guided Interview Prep", icon: GraduationCap },
-  { to: "/pricing", label: "Pricing", title: "Plans & pricing", icon: Crown },
 ];
-
-/** Current plan badge in the topbar — links to /pricing. Reads the
- *  server-verified subscription; shows "Free" until the service answers. */
-const PlanBadge = () => {
-  const { sub } = useSubscription();
-  return (
-    <NavLink
-      to="/pricing"
-      className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/80 transition-colors hover:bg-white/10 sm:flex"
-    >
-      <Crown className="h-3.5 w-3.5" />
-      {sub.isAdmin ? "Admin" : PLAN_NAMES[sub.plan]}
-    </NavLink>
-  );
-};
 
 /**
  * Real account menu (Phase 2, Step 5). AppShell only renders inside the
@@ -218,8 +196,7 @@ export const AppShell = () => {
               </SheetContent>
             </Sheet>
             <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
-            <div className="ml-auto flex items-center gap-2">
-              <PlanBadge />
+            <div className="ml-auto">
               <AccountMenu compact />
             </div>
           </div>

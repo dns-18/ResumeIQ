@@ -8,8 +8,6 @@ import { Reveal } from "@/components/app/Reveal";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useLatestAnalysis } from "@/hooks/useLatestAnalysis";
 import { scoreBand } from "@/lib/score-bands";
-import { useSubscription } from "@/lib/subscription";
-import { LockedFeature } from "@/components/subscription/UpgradePrompt";
 
 // Benchmark — there is no cohort of other candidates in this app, so this
 // page never claims a percentile, a "top 10% average", or a cohort average.
@@ -21,8 +19,6 @@ import { LockedFeature } from "@/components/subscription/UpgradePrompt";
 export default function Benchmark() {
   usePageTitle("Benchmark · ResumeIQ");
   const latest = useLatestAnalysis();
-  // Interview Edge feature — gated on the server-verified subscription.
-  const { sub } = useSubscription();
   const analysis = latest.status === "ready" ? latest.result.analysis : null;
   const filename = latest.status === "ready" ? latest.result.resume.filename : null;
 
@@ -94,7 +90,6 @@ export default function Benchmark() {
           />
         </Reveal>
 
-        <LockedFeature feature="benchmark" sub={sub}>
         {(latest.status === "empty" || latest.status === "unavailable") && (
           <Reveal delay={0.05}>
             <EmptyAnalysisState
@@ -216,7 +211,6 @@ export default function Benchmark() {
           </div>
         </SectionCard>
         </Reveal>
-        </LockedFeature>
       </main>
     </div>
   );

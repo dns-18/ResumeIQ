@@ -20,8 +20,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Link } from "react-router-dom";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useAuth } from "@/components/auth/auth-context";
-import { canAccess, useSubscription } from "@/lib/subscription";
-import { LockedFeature, UpgradePrompt } from "@/components/subscription/UpgradePrompt";
 import {
   TARGET_ROLES,
   type AtsAnalysis,
@@ -64,28 +62,18 @@ const RADAR_AXES: { key: CategoryKey; axis: string }[] = [
   { key: "contact", axis: "Contact" },
 ];
 
-type SaveNote = "saved" | "deduped" | "session-only" | "save-failed" | "version-limit" | null;
+type SaveNote = "saved" | "deduped" | "session-only" | "save-failed" | null;
 
 const SAVE_NOTES: Record<Exclude<SaveNote, null>, string> = {
   saved: "Saved to your history.",
   deduped: "This exact analysis was already saved — showing the saved result.",
   "session-only": "Shown for this session only — it is not saved.",
   "save-failed": "Analysis complete, but saving failed — showing this session only.",
-  "version-limit":
-    "Free plan keeps 1 resume version — this resume was analyzed but not saved. Upgrade to Career Pro for unlimited versions.",
 };
 
 export default function Dashboard() {
   usePageTitle("Dashboard · ResumeIQ");
   const { user } = useAuth();
-  // ATS Tuning is a Career Pro feature — the upload form and new analyses
-  // are gated on the server-verified subscription (admin bypasses). Past
-  // results stay readable; the database trigger enforces the version cap
-  // on the save path even if the UI gate is bypassed.
-  const { sub } = useSubscription();
-  const atsAllowed = canAccess("ats_tuning", sub);
-  const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const [upgradeFeature, setUpgradeFeature] = useState<"ats_tuning" | "multi_version">("ats_tuning");
 
   // The current analysis: from this session's upload, or the user's latest
   // saved analysis restored on load. Null until a real resume has been
@@ -172,16 +160,9 @@ export default function Dashboard() {
         );
         setSaveNote(deduped ? "deduped" : "saved");
         setMetrics(await getDashboardMetrics(userId));
-      } catch (e) {
-        // The analysis itself succeeded — only saving failed. A Free-plan
-        // version cap is enforced by a database trigger and surfaces here.
-        if (e instanceof Error && /RESUME_VERSION_LIMIT/.test(e.message)) {
-          setSaveNote("version-limit");
-          setUpgradeFeature("multi_version");
-          setUpgradeOpen(true);
-        } else {
-          setSaveNote("save-failed");
-        }
+      } catch {
+        // The analysis itself succeeded — only saving failed.
+        setSaveNote("save-failed");
       }
     },
     [storeStatus, user],
@@ -262,19 +243,7 @@ export default function Dashboard() {
             actions={
               <>
                 <Button variant="outline" className="flex-1 sm:flex-none"><Download className="h-4 w-4 mr-2" />Export PDF</Button>
-                <Button
-                  className="flex-1 sm:flex-none"
-                  onClick={() => {
-                    if (!atsAllowed) {
-                      setUpgradeFeature("ats_tuning");
-                      setUpgradeOpen(true);
-                      return;
-                    }
-                    setResult(null);
-                  }}
-                >
-                  <Sparkles className="h-4 w-4 mr-2" />New analysis
-                </Button>
+                <Button className="flex-1 sm:flex-none" onClick={() => setResult(null)}><Sparkles className="h-4 w-4 mr-2" />New analysis</Button>
               </>
             }
           />
@@ -303,8 +272,7 @@ export default function Dashboard() {
 
         {!analyzed || !result ? (
           <Reveal delay={0.05}>
-            <LockedFeature feature="ats_tuning" sub={sub}>
-              <SectionCard className="p-4 sm:p-8">
+            <SectionCard className="p-4 sm:p-8">
               <div className="mb-5 text-left space-y-4">
                 <div>
                   <label htmlFor="target-role" className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
@@ -340,8 +308,7 @@ export default function Dashboard() {
                 targetRole={targetRole || undefined}
                 onComplete={(r) => void handleUploadComplete(r)}
               />
-              </SectionCard>
-            </LockedFeature>
+            </SectionCard>
           </Reveal>
         ) : (
           <>
@@ -628,7 +595,6 @@ export default function Dashboard() {
         )}
       </main>
       <CopilotPanel />
-      <UpgradePrompt feature={upgradeFeature} open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </div>
   );
 }
