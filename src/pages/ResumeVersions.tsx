@@ -1,36 +1,102 @@
-import { useState } from "react";
-import { Plus, Copy, Trash2, Star, Trophy, FileText, Target, TrendingUp } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Plus, Copy, Trash2, Star, FileText, Target, TrendingUp } from "lucide-react";
 import { PageHeader } from "@/components/app/PageHeader";
 import { SectionCard } from "@/components/app/SectionCard";
 import { Reveal } from "@/components/app/Reveal";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useAuth } from "@/components/auth/auth-context";
+import { useNavigate } from "react-router-dom";
+import { TARGET_ROLES } from "@/lib/ats-analyzer";
+import {
+  ResumeStoreError,
+  deleteResume,
+  detectStoreStatus,
+  duplicateResume,
+  listUserResumes,
+  type ResumeWithLatest,
+  type StoreStatus,
+} from "@/lib/resume-store";
 
-type Version = { id: string; name: string; role: string; score: number; applies: number; callbacks: number; updated: string; best?: boolean };
+function roleLabel(targetRole: string | null): string {
+  if (!targetRole) return "No target role";
+  return TARGET_ROLES.find((r) => r.id === targetRole)?.label ?? targetRole;
+}
 
-const initialVersions: Version[] = [
-  { id: "v1", name: "PM · FAANG", role: "Senior Product Manager", score: 92, applies: 14, callbacks: 6, updated: "2d ago", best: true },
-  { id: "v2", name: "PM · Startup", role: "Product Lead", score: 87, applies: 9, callbacks: 3, updated: "5d ago" },
-  { id: "v3", name: "Growth PM", role: "Growth Product Manager", score: 84, applies: 11, callbacks: 2, updated: "1w ago" },
-  { id: "v4", name: "Technical PM", role: "Technical PM @ Infra", score: 78, applies: 6, callbacks: 1, updated: "2w ago" },
-];
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
 
 export default function ResumeVersions() {
   usePageTitle("Versions · ResumeIQ");
-  const [versions, setVersions] = useState<Version[]>(initialVersions);
-  const [selected, setSelected] = useState<string[]>(["v1", "v2"]);
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [versions, setVersions] = useState<ResumeWithLatest[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [storeStatus, setStoreStatus] = useState<StoreStatus>("not-configured");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const status = await detectStoreStatus();
+      setStoreStatus(status);
+      if (status !== "ready") {
+        setVersions([]);
+        return;
+      }
+      setVersions(await listUserResumes(user.id));
+    } catch (e) {
+      setError(
+        e instanceof ResumeStoreError
+          ? e.message
+          : "Could not load your resumes. Please try again.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   const toggle = (id: string) => {
     setSelected((s) => s.includes(id) ? s.filter((x) => x !== id) : s.length < 3 ? [...s, id] : s);
   };
 
-  const duplicate = (v: Version) => {
-    setVersions([...versions, { ...v, id: `v${Date.now()}`, name: `${v.name} (copy)`, best: false, updated: "just now" }]);
+  const duplicate = async (v: ResumeWithLatest) => {
+    if (!user) return;
+    try {
+      await duplicateResume(v.id, user.id);
+      await refresh();
+    } catch (e) {
+      setError(e instanceof ResumeStoreError ? e.message : "Could not duplicate that resume.");
+    }
   };
-  const remove = (id: string) => setVersions(versions.filter((v) => v.id !== id));
+
+  const remove = async (id: string) => {
+    if (!user) return;
+    try {
+      await deleteResume(id, user.id);
+      setSelected((s) => s.filter((x) => x !== id));
+      await refresh();
+    } catch (e) {
+      setError(e instanceof ResumeStoreError ? e.message : "Could not delete that resume.");
+    }
+  };
 
   const compared = versions.filter((v) => selected.includes(v.id));
+  const bestScore = compared.length > 0
+    ? Math.max(...compared.map((v) => v.latestAnalysis?.overall_score ?? 0))
+    : 0;
 
   return (
     <div className="min-h-screen text-foreground">
@@ -39,108 +105,136 @@ export default function ResumeVersions() {
           <PageHeader
             eyebrow="Resume vault"
             title="Multi-Version Manager"
-            description="Tailor a resume per role · Track which version converts best."
-            actions={<Button><Plus className="h-4 w-4 mr-2" />New version</Button>}
+            description="Every resume you upload, with its latest real ATS score. Tailor a resume per role and compare versions."
+            actions={<Button onClick={() => navigate("/dashboard")}><Plus className="h-4 w-4 mr-2" />New version</Button>}
           />
         </Reveal>
 
-        <div className="grid lg:grid-cols-3 gap-4">
-          {versions.map((v, i) => {
-            const isSelected = selected.includes(v.id);
-            return (
-              <Reveal key={v.id} delay={i * 0.05}>
-                <SectionCard interactive className={`h-full transition-all cursor-pointer ${isSelected ? "ring-2 ring-white/30" : ""}`}>
-                  <div className="flex items-start justify-between mb-3" onClick={() => toggle(v.id)}>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <FileText className="h-4 w-4 text-white" />
-                        <span className="font-semibold">{v.name}</span>
-                        {v.best && <Badge className="text-[10px]"><Trophy className="h-3 w-3 mr-1" />Top</Badge>}
-                      </div>
-                      <div className="text-xs text-muted-foreground mt-1">{v.role}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-3xl font-bold text-white">{v.score}</div>
-                      <div className="text-[10px] uppercase tracking-widest text-muted-foreground">ATS</div>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 text-center mb-3">
-                    <div className="rounded-lg bg-white/5 p-2">
-                      <div className="text-sm font-semibold">{v.applies}</div>
-                      <div className="text-[10px] text-muted-foreground">Applied</div>
-                    </div>
-                    <div className="rounded-lg bg-white/5 p-2">
-                      <div className="text-sm font-semibold text-white">{v.callbacks}</div>
-                      <div className="text-[10px] text-muted-foreground">Callbacks</div>
-                    </div>
-                    <div className="rounded-lg bg-white/5 p-2">
-                      <div className="text-sm font-semibold">{Math.round((v.callbacks / Math.max(v.applies, 1)) * 100)}%</div>
-                      <div className="text-[10px] text-muted-foreground">Rate</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground">Updated {v.updated}</span>
-                    <div className="flex gap-1">
-                      <Button size="sm" variant="ghost" className="h-10 w-10" aria-label="Duplicate version" onClick={() => duplicate(v)}><Copy className="h-3.5 w-3.5" /></Button>
-                      <Button size="sm" variant="ghost" className="h-10 w-10" aria-label="Delete version" onClick={() => remove(v.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
-                    </div>
-                  </div>
-                </SectionCard>
-              </Reveal>
-            );
-          })}
-        </div>
-
-        <Reveal>
-        <SectionCard>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-xl font-semibold flex items-center gap-2"><Target className="h-5 w-5 text-white" />Comparison Dashboard</h3>
-            <span className="text-xs text-muted-foreground">Select up to 3 versions · {compared.length} selected</span>
-          </div>
-          {compared.length < 2 ? (
-            <p className="text-sm text-muted-foreground py-6 text-center">Select at least 2 versions above to compare.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-sm">
-                <thead>
-                  <tr className="text-left text-xs uppercase tracking-widest text-muted-foreground border-b border-white/10">
-                    <th className="py-2 pr-4">Metric</th>
-                    {compared.map((v) => <th key={v.id} className="py-2 pr-4">{v.name}</th>)}
-                  </tr>
-                </thead>
-                <tbody>
-                  {[
-                    { label: "ATS score", key: "score" as const, fmt: (n: number) => n },
-                    { label: "Applications", key: "applies" as const, fmt: (n: number) => n },
-                    { label: "Callbacks", key: "callbacks" as const, fmt: (n: number) => n },
-                  ].map((row) => {
-                    const best = Math.max(...compared.map((v) => v[row.key]));
-                    return (
-                      <tr key={row.label} className="border-b border-white/10">
-                        <td className="py-2.5 pr-4 text-muted-foreground">{row.label}</td>
-                        {compared.map((v) => (
-                          <td key={v.id} className={`py-2.5 pr-4 font-mono ${v[row.key] === best ? "text-white font-semibold" : ""}`}>
-                            {row.fmt(v[row.key])}
-                            {v[row.key] === best && <Star className="inline h-3 w-3 ml-1.5 text-white" />}
-                          </td>
-                        ))}
-                      </tr>
-                    );
-                  })}
-                  <tr>
-                    <td className="py-2.5 pr-4 text-muted-foreground">Best fit JD</td>
-                    {compared.map((v) => <td key={v.id} className="py-2.5 pr-4 text-xs">{v.role}</td>)}
-                  </tr>
-                </tbody>
-              </table>
-              <div className="liquid-glass relative mt-4 p-3 rounded-xl text-sm flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-white" />
-                AI insight: <span className="text-white font-semibold">{compared.sort((a,b)=>b.callbacks/Math.max(b.applies,1)-a.callbacks/Math.max(a.applies,1))[0].name}</span> has the highest callback rate — use it as your default for similar roles.
-              </div>
+        {loading ? (
+          <SectionCard><p className="text-sm text-muted-foreground py-6 text-center">Loading your resumes…</p></SectionCard>
+        ) : error ? (
+          <SectionCard><p className="text-sm text-muted-foreground py-6 text-center">{error}</p></SectionCard>
+        ) : storeStatus !== "ready" ? (
+          <SectionCard>
+            <p className="text-sm text-muted-foreground py-6 text-center">
+              {storeStatus === "tables-missing"
+                ? "Your resume history isn't saved yet — the database tables aren't set up. Upload a resume from the Dashboard and it will appear here once the tables exist."
+                : "Your resume history isn't available right now."}
+            </p>
+          </SectionCard>
+        ) : versions.length === 0 ? (
+          <SectionCard>
+            <div className="py-10 text-center">
+              <FileText className="h-8 w-8 text-white/40 mx-auto mb-3" />
+              <p className="font-semibold">No resumes yet</p>
+              <p className="text-sm text-muted-foreground mt-1">Upload a resume from the Dashboard and it will show up here with its real ATS score.</p>
+              <Button className="mt-4" onClick={() => navigate("/dashboard")}>Upload a resume</Button>
             </div>
-          )}
-        </SectionCard>
-        </Reveal>
+          </SectionCard>
+        ) : (
+          <>
+            <div className="grid lg:grid-cols-3 gap-4">
+              {versions.map((v, i) => {
+                const isSelected = selected.includes(v.id);
+                const score = v.latestAnalysis?.overall_score;
+                const isBest = score !== undefined && score === bestScore && bestScore > 0 && compared.length > 1;
+                return (
+                  <Reveal key={v.id} delay={i * 0.05}>
+                    <SectionCard interactive className={`h-full transition-all cursor-pointer ${isSelected ? "ring-2 ring-white/30" : ""}`}>
+                      <div className="flex items-start justify-between mb-3" onClick={() => toggle(v.id)}>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <FileText className="h-4 w-4 text-white" />
+                            <span className="font-semibold">{v.filename}</span>
+                            {isBest && <Badge className="text-[10px]"><Star className="h-3 w-3 mr-1" />Top</Badge>}
+                          </div>
+                          <div className="text-xs text-muted-foreground mt-1">{roleLabel(v.latestAnalysis?.target_role ?? null)}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-3xl font-bold text-white">{score ?? "—"}</div>
+                          <div className="text-[10px] uppercase tracking-widest text-muted-foreground">ATS</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-center mb-3">
+                        <div className="rounded-lg bg-white/5 p-2">
+                          <div className="text-sm font-semibold">{v.analysisCount}</div>
+                          <div className="text-[10px] text-muted-foreground">Analyses</div>
+                        </div>
+                        <div className="rounded-lg bg-white/5 p-2">
+                          <div className="text-sm font-semibold text-white">{v.latestAnalysis ? formatDate(v.latestAnalysis.created_at) : "—"}</div>
+                          <div className="text-[10px] text-muted-foreground">Last analyzed</div>
+                        </div>
+                        <div className="rounded-lg bg-white/5 p-2">
+                          <div className="text-sm font-semibold">{v.file_type.toUpperCase()}</div>
+                          <div className="text-[10px] text-muted-foreground">Format</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-muted-foreground">Uploaded {formatDate(v.created_at)}</span>
+                        <div className="flex gap-1">
+                          <Button size="sm" variant="ghost" className="h-10 w-10" aria-label="Duplicate version" onClick={(e) => { e.stopPropagation(); void duplicate(v); }}><Copy className="h-3.5 w-3.5" /></Button>
+                          <Button size="sm" variant="ghost" className="h-10 w-10" aria-label="Delete version" onClick={(e) => { e.stopPropagation(); void remove(v.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                        </div>
+                      </div>
+                    </SectionCard>
+                  </Reveal>
+                );
+              })}
+            </div>
+
+            <Reveal>
+            <SectionCard>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-xl font-semibold flex items-center gap-2"><Target className="h-5 w-5 text-white" />Comparison Dashboard</h3>
+                <span className="text-xs text-muted-foreground">Select up to 3 versions · {compared.length} selected</span>
+              </div>
+              {compared.length < 2 ? (
+                <p className="text-sm text-muted-foreground py-6 text-center">Select at least 2 versions above to compare.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-sm">
+                    <thead>
+                      <tr className="text-left text-xs uppercase tracking-widest text-muted-foreground border-b border-white/10">
+                        <th className="py-2 pr-4">Metric</th>
+                        {compared.map((v) => <th key={v.id} className="py-2 pr-4">{v.filename}</th>)}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[
+                        { label: "ATS score", value: (v: ResumeWithLatest) => v.latestAnalysis?.overall_score ?? 0 },
+                        { label: "Analyses", value: (v: ResumeWithLatest) => v.analysisCount },
+                        { label: "Keyword score", value: (v: ResumeWithLatest) => v.latestAnalysis?.category_scores?.keywords ?? 0 },
+                      ].map((row) => {
+                        const best = Math.max(...compared.map(row.value));
+                        return (
+                          <tr key={row.label} className="border-b border-white/10">
+                            <td className="py-2.5 pr-4 text-muted-foreground">{row.label}</td>
+                            {compared.map((v) => (
+                              <td key={v.id} className={`py-2.5 pr-4 font-mono ${row.value(v) === best && best > 0 ? "text-white font-semibold" : ""}`}>
+                                {row.value(v)}
+                                {row.value(v) === best && best > 0 && <Star className="inline h-3 w-3 ml-1.5 text-white" />}
+                              </td>
+                            ))}
+                          </tr>
+                        );
+                      })}
+                      <tr>
+                        <td className="py-2.5 pr-4 text-muted-foreground">Target role</td>
+                        {compared.map((v) => <td key={v.id} className="py-2.5 pr-4 text-xs">{roleLabel(v.latestAnalysis?.target_role ?? null)}</td>)}
+                      </tr>
+                    </tbody>
+                  </table>
+                  <div className="liquid-glass relative mt-4 p-3 rounded-xl text-sm flex items-center gap-2">
+                    <TrendingUp className="h-4 w-4 text-white" />
+                    Highest ATS score: <span className="text-white font-semibold">{compared.filter((v) => (v.latestAnalysis?.overall_score ?? 0) === bestScore)[0]?.filename}</span>
+                    {bestScore > 0 ? ` at ${bestScore}.` : "."}
+                  </div>
+                </div>
+              )}
+            </SectionCard>
+            </Reveal>
+          </>
+        )}
       </main>
     </div>
   );
