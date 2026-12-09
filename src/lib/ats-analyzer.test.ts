@@ -293,6 +293,55 @@ describe("analyzeResume — job description and role matching", () => {
   });
 });
 
+describe("analyzeResume — resume signals", () => {
+  it("counts the strong resume's real evidence", () => {
+    const r = analyzeResume(STRONG_RESUME, { filename: "strong.txt" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error("expected analysis to succeed");
+    const s = r.analysis.signals;
+    expect(s.experienceBullets).toBe(10);
+    expect(s.quantifiedBullets).toBe(10);
+    expect(s.actionVerbBullets).toBe(10);
+    expect(s.leadershipTerms).toEqual(expect.arrayContaining(["led", "mentored", "drove", "owned"]));
+    expect(s.leadershipTerms).toHaveLength(4);
+    expect(s.experienceSpanYears).toBe(1);
+    expect(s.summaryWords).toBeGreaterThan(0);
+  });
+
+  it("reports zeros for the weak resume's missing evidence", () => {
+    const r = analyzeResume(WEAK_RESUME, { filename: "weak.txt" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error("expected analysis to succeed");
+    const s = r.analysis.signals;
+    expect(s.experienceBullets).toBe(0);
+    expect(s.quantifiedBullets).toBe(0);
+    expect(s.actionVerbBullets).toBe(0);
+    expect(s.leadershipTerms).toEqual([]);
+    expect(s.experienceSpanYears).toBe(0);
+    expect(s.summaryWords).toBe(0);
+  });
+
+  it("measures the mid and career-changer resumes in between", () => {
+    const mid = analyzeResume(MID_RESUME, { filename: "mid.txt" });
+    expect(mid.ok).toBe(true);
+    if (!mid.ok) throw new Error("expected analysis to succeed");
+    expect(mid.analysis.signals.experienceBullets).toBe(5);
+    expect(mid.analysis.signals.quantifiedBullets).toBe(2);
+    expect(mid.analysis.signals.actionVerbBullets).toBe(1);
+    expect(mid.analysis.signals.leadershipTerms).toEqual([]);
+    expect(mid.analysis.signals.experienceSpanYears).toBe(1);
+
+    const changer = analyzeResume(CAREER_CHANGER_RESUME, { filename: "changer.txt" });
+    expect(changer.ok).toBe(true);
+    if (!changer.ok) throw new Error("expected analysis to succeed");
+    expect(changer.analysis.signals.experienceBullets).toBe(5);
+    expect(changer.analysis.signals.quantifiedBullets).toBe(4);
+    expect(changer.analysis.signals.actionVerbBullets).toBe(3);
+    expect(changer.analysis.signals.leadershipTerms).toEqual(["led"]);
+    expect(changer.analysis.signals.experienceSpanYears).toBe(6); // 2019–2025 dated roles
+  });
+});
+
 describe("extractResumeText", () => {
   it("reads a .txt file's real content", async () => {
     const file = new NodeFile(["Dhruv Seth\ndhruv@example.com"], "resume.txt", { type: "text/plain" });

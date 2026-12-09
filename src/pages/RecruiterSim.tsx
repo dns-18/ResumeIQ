@@ -1,34 +1,128 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Eye, Play, RefreshCw, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Reveal } from "@/components/app/Reveal";
 import { SectionCard } from "@/components/app/SectionCard";
+import { EmptyAnalysisState } from "@/components/app/EmptyAnalysisState";
 import { CopilotPanel } from "@/components/CopilotPanel";
 import { Button } from "@/components/ui/button";
 import { ScoreRing } from "@/components/ScoreRing";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useLatestAnalysis } from "@/hooks/useLatestAnalysis";
+import type { AtsAnalysis, CategoryKey } from "@/lib/ats-analyzer";
 
-const sections = [
-  { id: "header", label: "Header", x: "10%", y: "8%", w: "80%", h: "14%", attention: 95, comment: "Eye anchors here first — strong name & title contrast." },
-  { id: "summary", label: "Summary", x: "10%", y: "26%", w: "80%", h: "14%", attention: 62, comment: "This section feels too generic. Lead with a sharper hook." },
-  { id: "exp", label: "Experience", x: "10%", y: "44%", w: "80%", h: "30%", attention: 88, comment: "Strong measurable impact detected on Acme Corp role." },
-  { id: "edu", label: "Education", x: "10%", y: "78%", w: "45%", h: "10%", attention: 34, comment: "Glanced past — typical for senior roles." },
-  { id: "skills", label: "Skills", x: "58%", y: "78%", w: "32%", h: "10%", attention: 71, comment: "Keywords aligned with target role." },
+// Recruiter Sim — every number on this page comes from the user's latest
+// saved analysis. "Attention" is that section's real category score (or a
+// defined summary-quality score), "confidence" IS the overall ATS score,
+// and each comment is the category's real deduction — never a constant, and
+// 0 until a resume has actually been uploaded and scored.
+
+interface SimSection {
+  id: string;
+  label: string;
+  x: string;
+  y: string;
+  w: string;
+  h: string;
+  attention: number;
+  comment: string;
+}
+
+const LAYOUT: Omit<SimSection, "attention" | "comment">[] = [
+  { id: "header", label: "Header", x: "10%", y: "8%", w: "80%", h: "14%" },
+  { id: "summary", label: "Summary", x: "10%", y: "26%", w: "80%", h: "14%" },
+  { id: "exp", label: "Experience", x: "10%", y: "44%", w: "80%", h: "30%" },
+  { id: "edu", label: "Education", x: "10%", y: "78%", w: "45%", h: "10%" },
+  { id: "skills", label: "Skills", x: "58%", y: "78%", w: "32%", h: "10%" },
 ];
+
+/** First deduction for a category, or undefined when the category is clean. */
+function deduction(analysis: AtsAnalysis, key: CategoryKey): string | undefined {
+  return analysis.breakdown.find((b) => b.key === key)?.deductions[0];
+}
+
+/** Summary attention: 0 when absent, 90 in the 20–120 word range, lower outside it. */
+function summaryAttention(analysis: AtsAnalysis): number {
+  const w = analysis.signals.summaryWords;
+  if (w === 0) return 0;
+  if (w < 20) return 40;
+  if (w <= 120) return 90;
+  return 60;
+}
+
+function deriveSections(analysis: AtsAnalysis | null): SimSection[] {
+  if (!analysis) {
+    return LAYOUT.map((l) => ({ ...l, attention: 0, comment: "No resume analyzed yet." }));
+  }
+  const summaryInsight = analysis.insights.find((i) => /summary/i.test(i.text))?.text;
+  return [
+    {
+      ...LAYOUT[0],
+      attention: analysis.dimensions.contact,
+      comment:
+        deduction(analysis, "contact") ??
+        "Contact details complete — email, phone, LinkedIn and location all found.",
+    },
+    {
+      ...LAYOUT[1],
+      attention: summaryAttention(analysis),
+      comment:
+        summaryInsight ??
+        (analysis.signals.summaryWords > 0
+          ? `Summary is ${analysis.signals.summaryWords} words — in the 20–120 word range for a 6-second scan.`
+          : "No summary section found."),
+    },
+    {
+      ...LAYOUT[2],
+      attention: analysis.dimensions.experience,
+      comment:
+        deduction(analysis, "experience") ??
+        "Experience shows dated roles with quantified, action-led results.",
+    },
+    {
+      ...LAYOUT[3],
+      attention: analysis.dimensions.education,
+      comment:
+        deduction(analysis, "education") ??
+        "Education names a degree, field, and graduation year.",
+    },
+    {
+      ...LAYOUT[4],
+      attention: analysis.dimensions.keywords,
+      comment:
+        deduction(analysis, "keywords") ?? "All required terms for this role are present.",
+    },
+  ];
+}
 
 export default function RecruiterSim() {
   usePageTitle("Recruiter Sim · ResumeIQ");
+  const latest = useLatestAnalysis();
+  const analysis = latest.status === "ready" ? latest.result.analysis : null;
+  const filename = latest.status === "ready" ? latest.result.resume.filename : null;
+  const sections = useMemo(() => deriveSections(analysis), [analysis]);
+
   const [step, setStep] = useState(-1);
   const [running, setRunning] = useState(false);
 
   const start = () => {
-    setRunning(true); setStep(-1);
+    if (!analysis) return;
+    setRunning(true);
+    setStep(-1);
     sections.forEach((_, i) => setTimeout(() => setStep(i), (i + 1) * 1100));
     setTimeout(() => setRunning(false), (sections.length + 1) * 1100);
   };
 
-  useEffect(() => { const t = setTimeout(start, 500); return () => clearTimeout(t); }, []);
+  // Auto-run the scan once, only when a real analysis is loaded.
+  useEffect(() => {
+    if (!analysis) return;
+    const t = setTimeout(start, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysis !== null]);
+
+  const confidence = analysis ? analysis.overall : 0;
 
   return (
     <div className="min-h-screen text-foreground">
@@ -38,20 +132,37 @@ export default function RecruiterSim() {
             eyebrow="Unique Feature"
             icon={<Eye className="h-8 w-8 text-white" />}
             title="Recruiter Simulation"
-            description="Watch how a real recruiter scans your resume in 6 seconds."
+            description={
+              analysis
+                ? `Watch how a real recruiter scans your resume in 6 seconds. Based on your latest analysis: ${filename} (ATS ${analysis.overall}).`
+                : "Watch how a real recruiter scans your resume in 6 seconds."
+            }
             actions={
-              <Button onClick={start} disabled={running}>
+              <Button onClick={start} disabled={running || !analysis}>
                 {running ? <><RefreshCw className="h-4 w-4 mr-2 animate-spin" />Scanning…</> : <><Play className="h-4 w-4 mr-2" />Replay scan</>}
               </Button>
             }
           />
         </Reveal>
 
+        {(latest.status === "empty" || latest.status === "unavailable") && (
+          <Reveal delay={0.05}>
+            <EmptyAnalysisState
+              title="No resume analyzed yet"
+              description={
+                latest.status === "empty"
+                  ? "Upload a resume on the Dashboard and this page will show how a recruiter scans it — recruiter confidence and per-section attention, all measured from your resume."
+                  : latest.reason
+              }
+            />
+          </Reveal>
+        )}
+
         <Reveal delay={0.05}>
         <div className="grid lg:grid-cols-3 gap-4">
           <SectionCard className="lg:col-span-2 p-4">
             <div className="relative aspect-[4/5] rounded-xl bg-white/5 overflow-hidden border border-white/10">
-              {/* fake resume mock */}
+              {/* resume outline scaffold */}
               {sections.map((s) => (
                 <div
                   key={s.id}
@@ -106,12 +217,20 @@ export default function RecruiterSim() {
           <div className="space-y-4">
             <SectionCard className="text-center">
               <div className="text-xs uppercase tracking-[0.28em] text-white/45 mb-2">Recruiter confidence</div>
-              <ScoreRing score={78} size={140} label="Confidence" />
+              <ScoreRing score={confidence} size={140} label="Confidence" />
+              <p className="mt-2 text-xs text-muted-foreground">
+                {analysis
+                  ? "Your latest ATS score, shown as recruiter confidence."
+                  : "0 until a resume is uploaded and scored."}
+              </p>
             </SectionCard>
             <SectionCard>
               <h3 className="text-xl font-semibold mb-3 flex items-center gap-2"><Sparkles className="h-4 w-4 text-white" />Live AI commentary</h3>
               <div className="space-y-2.5 max-h-[280px] overflow-y-auto">
-                {sections.map((s, i) => step >= i && (
+                {latest.status === "loading" && (
+                  <p className="text-sm text-muted-foreground">Loading your latest analysis…</p>
+                )}
+                {analysis && sections.map((s, i) => step >= i && (
                   <motion.div
                     key={s.id}
                     initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
@@ -124,6 +243,9 @@ export default function RecruiterSim() {
                     <p className="text-muted-foreground text-xs">{s.comment}</p>
                   </motion.div>
                 ))}
+                {!analysis && latest.status !== "loading" && (
+                  <p className="text-sm text-muted-foreground">No commentary yet — upload a resume to see what each section tells a recruiter.</p>
+                )}
               </div>
             </SectionCard>
           </div>
