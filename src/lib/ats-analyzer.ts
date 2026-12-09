@@ -191,7 +191,7 @@ const SKILL_BANK = [
   "docker", "kubernetes", "git", "html", "css", "tailwind css", "redux",
   "next.js", "vite", "api", "rest", "graphql", "postgresql", "mongodb",
   "testing", "ci/cd", "agile", "scrum", "jira", "figma", "java", "go",
-  "rust", "machine learning", "data analysis", "data visualization",
+  "rust", "c++", "machine learning", "data analysis", "data visualization",
   "tableau", "pandas", "statistics", "excel", "cloud", "azure", "gcp",
   "communication", "teamwork", "problem solving", "leadership",
   "project management", "product management", "stakeholder management",
@@ -211,7 +211,7 @@ const CORE_BANK = [
   "react", "typescript", "javascript", "python", "sql", "node.js", "aws",
   "docker", "git", "api", "testing", "agile", "communication", "teamwork",
   "problem solving", "leadership", "data analysis", "project management",
-  "html", "css",
+  "html", "css", "c++",
 ];
 
 export interface TargetRole {
@@ -311,7 +311,9 @@ const LINKEDIN_RE = /linkedin\.com/i;
 const YEAR_RE = /\b(19|20)\d{2}\b/g;
 const RECENT_YEAR_RE = /\b(2024|2025|2026)\b/;
 const NUMBER_RE = /\d+(\.\d+)?\s*(%|\$|k|m|\+|x\b)?/i;
-const BULLET_RE = /^\s*[•\-*–—·]\s+/;
+/** Bullets start a line with one of these marks — including ∗ (U+2217), the
+ *  asterisk-operator many resume templates use instead of •. */
+const BULLET_RE = /^\s*[•\-*–—·∗‣▪▸]\s+/;
 /** A header line that looks like "City, State/Country" with no digits. */
 const LOCATION_RE = /^[A-Za-z][A-Za-z .'-]{1,30},\s*[A-Za-z][A-Za-z .'-]{1,30}$/;
 
@@ -322,9 +324,29 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Word-boundary match so "sql" does not match inside another word. */
+/** Match a whole term, not part of another word. Lookarounds (not \b) so
+ *  terms ending in non-word characters — "c++", "c#", ".net" — match too. */
 function containsTerm(text: string, term: string): boolean {
-  return new RegExp(`\\b${escapeRegExp(term)}\\b`, "i").test(text);
+  return new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(term)}(?![A-Za-z0-9])`, "i").test(text);
+}
+
+/** Resumes spell the same technology many ways ("NodeJS", "ReactJS",
+ *  "HTML5"). Canonicalize the common concatenated forms before keyword
+ *  matching so a real skill is not missed for its spelling. */
+const TECH_NORMALIZATIONS: [RegExp, string][] = [
+  [/\bnodejs\b/gi, "node.js"],
+  [/\breactjs\b/gi, "react"],
+  [/\bnextjs\b/gi, "next.js"],
+  [/\bvuejs\b/gi, "vue.js"],
+  [/\btailwindcss\b/gi, "tailwind css"],
+  [/\bhtml5\b/gi, "html"],
+  [/\bcss3\b/gi, "css"],
+];
+
+function normalizeTechTerms(text: string): string {
+  let out = text;
+  for (const [re, rep] of TECH_NORMALIZATIONS) out = out.replace(re, rep);
+  return out;
 }
 
 function wordsOf(text: string): string[] {
@@ -376,7 +398,7 @@ function mineJobDescription(jd: string, role: TargetRole | null): {
   required: string[];
   preferred: string[];
 } {
-  const lower = jd.toLowerCase();
+  const lower = normalizeTechTerms(jd.toLowerCase());
   // Everything after a "preferred / nice to have / bonus" heading is preferred.
   const lines = lower.split(/\r?\n/);
   const prefStart = lines.findIndex((l) =>
@@ -427,6 +449,9 @@ function scoreKeywords(
   jobDescription?: string,
   role: TargetRole | null = null,
 ): KeywordResult {
+  // Match against the tech-normalized text so "NodeJS"/"ReactJS"/"HTML5"
+  // count as the skills they are.
+  const matchText = normalizeTechTerms(text);
   let required: string[];
   let preferred: string[] = [];
   let fromJobDescription = false;
@@ -448,10 +473,10 @@ function scoreKeywords(
     required = CORE_BANK;
   }
 
-  const matchedRequired = required.filter((k) => containsTerm(text, k));
-  const missingRequired = required.filter((k) => !containsTerm(text, k));
-  const matchedPreferred = preferred.filter((k) => containsTerm(text, k));
-  const missingPreferred = preferred.filter((k) => !containsTerm(text, k));
+  const matchedRequired = required.filter((k) => containsTerm(matchText, k));
+  const missingRequired = required.filter((k) => !containsTerm(matchText, k));
+  const matchedPreferred = preferred.filter((k) => containsTerm(matchText, k));
+  const missingPreferred = preferred.filter((k) => !containsTerm(matchText, k));
 
   // Required terms count double — they are the must-haves.
   const total = required.length * 2 + preferred.length;
@@ -750,7 +775,30 @@ export function analyzeResume(text: string, options: AnalyzeOptions): AnalysisOu
   const hasPhone = PHONE_RE.test(text);
   const hasLinkedIn = LINKEDIN_RE.test(text);
   const headerLines = lines.slice(0, 4);
-  const hasLocation = headerLines.some((l) => LOCATION_RE.test(l) && !/\d/.test(l));
+  // A location is "City, Region" in the header, or a bare city name on its
+  // own line in the header ("Ghaziabad" under the name). The "City, Region"
+  // check stays header-only: a "React, TypeScript" skills line would match
+  // the same pattern. A bare header line that reads like a role title
+  // ("Frontend Developer") is not a location, so role words exclude it.
+  const ROLE_WORDS = [
+    "developer", "engineer", "designer", "manager", "analyst", "intern",
+    "student", "consultant", "lead", "architect", "scientist", "specialist",
+    "associate", "fresher", "graduate", "founder", "head", "director",
+  ];
+  const hasLocation =
+    headerLines.some((l) => LOCATION_RE.test(l) && !/\d/.test(l)) ||
+    headerLines.slice(1).some((l) => {
+      const words = l.split(/\s+/).filter(Boolean);
+      const lower = l.toLowerCase();
+      return (
+        words.length >= 1 &&
+        words.length <= 2 &&
+        /^[A-Za-z][A-Za-z .'-]{1,30}$/.test(l) &&
+        !headingOf(l) &&
+        !/\d/.test(l) &&
+        !ROLE_WORDS.some((w) => lower.includes(w))
+      );
+    });
   const yearCount = text.match(YEAR_RE)?.length ?? 0;
   const hasRecentYear = RECENT_YEAR_RE.test(text);
   const sumWords = summaryWords(lines);

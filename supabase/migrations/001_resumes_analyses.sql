@@ -64,6 +64,14 @@ create policy "Users manage their own analyses" on public.analyses
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
+-- RLS policies alone do NOT grant access: the authenticated role also needs
+-- table privileges, or every query fails with 42501 "permission denied"
+-- and the app degrades to session-only analysis. (This was the live bug:
+-- tables existed, policies existed, but no GRANT had ever been issued, so
+-- signed-in users could not read or write their own rows.)
+grant select, insert, update, delete on public.resumes to authenticated;
+grant select, insert, update, delete on public.analyses to authenticated;
+
 -- Identical re-analysis cannot create a duplicate record.
 create unique index if not exists analyses_resume_content_hash_uidx
   on public.analyses (resume_id, content_hash);
