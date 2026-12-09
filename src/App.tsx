@@ -15,6 +15,9 @@ import ResumeVersions from "./pages/ResumeVersions.tsx";
 import VoiceBuilder from "./pages/VoiceBuilder.tsx";
 import CoverLetter from "./pages/CoverLetter.tsx";
 import Benchmark from "./pages/Benchmark.tsx";
+import Rewrites from "./pages/Rewrites.tsx";
+import InterviewPrep from "./pages/InterviewPrep.tsx";
+import Pricing from "./pages/Pricing.tsx";
 // Auth pages are lazy-loaded so the Supabase client (~240 kB) ships in its
 // own chunk, fetched only when visiting /login or /signup — not in the
 // main bundle every visitor downloads. The protected layout is lazy for
@@ -94,7 +97,10 @@ const App = () => (
               </Suspense>
             }
           />
-          {/* The 9 app routes render inside the protected layout (session
+          {/* Pricing is public so guests can see plans; checkout itself
+              requires a signed-in session and a server-created order. */}
+          <Route path="/pricing" element={<Pricing />} />
+          {/* The 12 app routes render inside the protected layout (session
               gate + shared AppShell) — guests are redirected to /login. */}
           <Route
             element={
@@ -118,6 +124,8 @@ const App = () => (
             <Route path="/voice-builder" element={<VoiceBuilder />} />
             <Route path="/cover-letter" element={<CoverLetter />} />
             <Route path="/benchmark" element={<Benchmark />} />
+            <Route path="/rewrites" element={<Rewrites />} />
+            <Route path="/interview-prep" element={<InterviewPrep />} />
           </Route>
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />

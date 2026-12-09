@@ -9,6 +9,8 @@ import { CopilotPanel } from "@/components/CopilotPanel";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useLatestAnalysis } from "@/hooks/useLatestAnalysis";
 import { deriveArchetypes, deriveDnaTraits, derivePerception } from "@/lib/dna-traits";
+import { useSubscription } from "@/lib/subscription";
+import { LockedFeature } from "@/components/subscription/UpgradePrompt";
 
 // Resume DNA — every trait is measured from the user's latest saved resume
 // (see lib/dna-traits.ts for the formulas). All traits are 0 and the radar
@@ -17,6 +19,9 @@ import { deriveArchetypes, deriveDnaTraits, derivePerception } from "@/lib/dna-t
 export default function DnaPage() {
   usePageTitle("Resume DNA · ResumeIQ");
   const latest = useLatestAnalysis();
+  // DNA is measured from an ATS analysis, so it follows the ATS Tuning
+  // (Career Pro) gate — same server-verified subscription.
+  const { sub } = useSubscription();
   const analysis = latest.status === "ready" ? latest.result.analysis : null;
   const filename = latest.status === "ready" ? latest.result.resume.filename : null;
 
@@ -50,6 +55,7 @@ export default function DnaPage() {
           />
         </Reveal>
 
+        <LockedFeature feature="ats_tuning" sub={sub} title="Resume DNA — Career Pro feature">
         {(latest.status === "empty" || latest.status === "unavailable") && (
           <Reveal delay={0.05}>
             <EmptyAnalysisState
@@ -130,6 +136,7 @@ export default function DnaPage() {
           )}
         </SectionCard>
         </Reveal>
+        </LockedFeature>
       </main>
       <CopilotPanel />
     </div>

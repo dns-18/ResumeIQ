@@ -53,7 +53,7 @@ const features = [
 
 const pricing = [
   {
-    name: "Starter",
+    name: "Free Access",
     price: "Free",
     text: "Explore voice resume building and basic resume drafts.",
   },
@@ -652,7 +652,7 @@ export default function Landing() {
                 </div>
                 <p className="mt-6 text-4xl font-semibold">{plan.price}</p>
                 <p className="mt-4 text-sm leading-relaxed text-white/65">{plan.text}</p>
-                <Link className="mt-8 inline-flex items-center gap-2 text-sm font-medium text-white" to="/voice-builder">
+                <Link className="mt-8 inline-flex items-center gap-2 text-sm font-medium text-white" to="/pricing">
                   Try this plan <ArrowRight size={16} />
                 </Link>
               </article>

@@ -1,16 +1,26 @@
 import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Eye, Play, RefreshCw, Sparkles } from "lucide-react";
+import { Eye, Play, RefreshCw, Sparkles, MessageSquare, Send } from "lucide-react";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Reveal } from "@/components/app/Reveal";
 import { SectionCard } from "@/components/app/SectionCard";
 import { EmptyAnalysisState } from "@/components/app/EmptyAnalysisState";
 import { CopilotPanel } from "@/components/CopilotPanel";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { ScoreRing } from "@/components/ScoreRing";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useLatestAnalysis } from "@/hooks/useLatestAnalysis";
 import type { AtsAnalysis, CategoryKey } from "@/lib/ats-analyzer";
+import { useSubscription, canAccess } from "@/lib/subscription";
+import { LockedFeature } from "@/components/subscription/UpgradePrompt";
+import {
+  PREP_ROLES,
+  PREP_QUESTIONS,
+  evaluateAnswer,
+  type AnswerEvaluation,
+  type PrepRoleId,
+} from "@/lib/interview-prep";
 
 // Recruiter Sim — every number on this page comes from the user's latest
 // saved analysis. "Attention" is that section's real category score (or a
@@ -99,12 +109,28 @@ function deriveSections(analysis: AtsAnalysis | null): SimSection[] {
 export default function RecruiterSim() {
   usePageTitle("Recruiter Sim · ResumeIQ");
   const latest = useLatestAnalysis();
+  // Interview Edge feature — the scan and the practice interview both sit
+  // behind the server-verified subscription (admin bypasses).
+  const { sub, loading: subLoading } = useSubscription();
   const analysis = latest.status === "ready" ? latest.result.analysis : null;
   const filename = latest.status === "ready" ? latest.result.resume.filename : null;
   const sections = useMemo(() => deriveSections(analysis), [analysis]);
 
   const [step, setStep] = useState(-1);
   const [running, setRunning] = useState(false);
+
+  // Practice interview — role-specific questions, answers scored on what
+  // they actually cover (same deterministic evaluator as Interview Prep).
+  const [practiceRole, setPracticeRole] = useState<PrepRoleId>("frontend");
+  const [practiceQ, setPracticeQ] = useState<string>(PREP_QUESTIONS.frontend[0].id);
+  const [practiceAnswer, setPracticeAnswer] = useState("");
+  const [practiceEval, setPracticeEval] = useState<AnswerEvaluation | null>(null);
+  const practiceQuestion = PREP_QUESTIONS[practiceRole].find((q) => q.id === practiceQ) ?? PREP_QUESTIONS[practiceRole][0];
+
+  const submitPractice = () => {
+    if (!practiceAnswer.trim()) return;
+    setPracticeEval(evaluateAnswer(practiceQuestion, practiceAnswer));
+  };
 
   const start = () => {
     if (!analysis) return;
@@ -138,13 +164,17 @@ export default function RecruiterSim() {
                 : "Watch how a real recruiter scans your resume in 6 seconds."
             }
             actions={
-              <Button onClick={start} disabled={running || !analysis}>
+              <Button onClick={start} disabled={running || !analysis || !canAccess("recruiter_sim", sub)}>
                 {running ? <><RefreshCw className="h-4 w-4 mr-2 animate-spin" />Scanning…</> : <><Play className="h-4 w-4 mr-2" />Replay scan</>}
               </Button>
             }
           />
         </Reveal>
 
+        {subLoading ? (
+          <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">Loading…</div>
+        ) : (
+        <LockedFeature feature="recruiter_sim" sub={sub}>
         {(latest.status === "empty" || latest.status === "unavailable") && (
           <Reveal delay={0.05}>
             <EmptyAnalysisState
@@ -251,6 +281,90 @@ export default function RecruiterSim() {
           </div>
         </div>
         </Reveal>
+
+        {/* Practice interview — role-specific questions, answers scored on
+            communication, relevance, technical accuracy, and completeness. */}
+        <Reveal delay={0.1}>
+          <SectionCard>
+            <h3 className="flex items-center gap-2 text-lg font-semibold">
+              <MessageSquare className="h-5 w-5 text-white" /> Practice interview
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Pick a role and a question, answer in your own words, and get scored feedback on
+              what your answer covers — communication, relevance, technical accuracy, and completeness.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {PREP_ROLES.map((r) => (
+                <Button
+                  key={r.id}
+                  size="sm"
+                  variant={practiceRole === r.id ? "default" : "outline"}
+                  onClick={() => {
+                    setPracticeRole(r.id);
+                    setPracticeQ(PREP_QUESTIONS[r.id][0].id);
+                    setPracticeAnswer("");
+                    setPracticeEval(null);
+                  }}
+                >
+                  {r.label}
+                </Button>
+              ))}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {PREP_QUESTIONS[practiceRole].map((q) => (
+                <Button
+                  key={q.id}
+                  size="sm"
+                  variant={practiceQ === q.id ? "default" : "outline"}
+                  onClick={() => {
+                    setPracticeQ(q.id);
+                    setPracticeAnswer("");
+                    setPracticeEval(null);
+                  }}
+                >
+                  {q.kind === "technical" ? "Technical" : "Behavioral"}: {q.question.slice(0, 36)}…
+                </Button>
+              ))}
+            </div>
+            <p className="mt-4 text-sm font-medium">{practiceQuestion.question}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{practiceQuestion.guide}</p>
+            <Textarea
+              className="mt-3"
+              rows={4}
+              value={practiceAnswer}
+              onChange={(e) => {
+                setPracticeAnswer(e.target.value);
+                setPracticeEval(null);
+              }}
+              placeholder="Write your answer — 2–4 sentences with a concrete example."
+            />
+            <div className="mt-3">
+              <Button onClick={submitPractice} disabled={!practiceAnswer.trim()}>
+                <Send className="mr-2 h-4 w-4" /> Get feedback
+              </Button>
+            </div>
+            {practiceEval && (
+              <div className="mt-4 space-y-2 rounded-xl bg-white/5 p-4">
+                <p className="text-sm">
+                  Score: <strong>{practiceEval.score}/100</strong>
+                </p>
+                {practiceEval.covered.length > 0 && (
+                  <p className="text-sm text-green-400">Covered: {practiceEval.covered.join(", ")}</p>
+                )}
+                {practiceEval.missed.length > 0 && (
+                  <p className="text-sm text-amber-300">Missing: {practiceEval.missed.join(", ")}</p>
+                )}
+                <ul className="space-y-1 text-sm text-muted-foreground">
+                  {practiceEval.feedback.map((f, i) => (
+                    <li key={i}>→ {f}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </SectionCard>
+        </Reveal>
+        </LockedFeature>
+        )}
       </main>
       <CopilotPanel />
     </div>
