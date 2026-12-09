@@ -16,24 +16,21 @@ import { UploadZone } from "@/components/UploadZone";
 import { CopilotPanel } from "@/components/CopilotPanel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
 import { Link } from "react-router-dom";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import type { AtsAnalysis, AtsDimensions } from "@/lib/ats-analyzer";
 
-const radarData = [
-  { axis: "Keywords", v: 88 },
-  { axis: "Formatting", v: 94 },
-  { axis: "Impact", v: 76 },
-  { axis: "Clarity", v: 82 },
-  { axis: "Leadership", v: 71 },
-  { axis: "Relevance", v: 90 },
-];
-const atsBars = [
-  { name: "Workday", score: 94 },
-  { name: "Greenhouse", score: 89 },
-  { name: "Lever", score: 91 },
-  { name: "Taleo", score: 72 },
-  { name: "iCIMS", score: 85 },
-];
+/** Persona words for the two strongest dimensions of a real analysis. */
+const DNA_LABELS: Record<keyof AtsDimensions, string> = {
+  keywords: "Keyword-Rich",
+  formatting: "Well-Formatted",
+  impact: "Impact-Driven",
+  clarity: "Clear Communicator",
+  leadership: "Strategic Leader",
+  relevance: "On-Target",
+};
+
 const skillTrend = [
   { m: "Jan", rising: 30, falling: 20 },
   { m: "Feb", rising: 42, falling: 24 },
@@ -42,15 +39,9 @@ const skillTrend = [
   { m: "May", rising: 78, falling: 26 },
   { m: "Jun", rising: 88, falling: 30 },
 ];
-const insights = [
-  { type: "win", text: "Strong measurable impact in 4 bullets", icon: CheckCircle2 },
-  { type: "warn", text: "Summary feels generic — try sharper hook", icon: AlertTriangle },
-  { type: "win", text: "Excellent keyword density for target role", icon: CheckCircle2 },
-  { type: "warn", text: "Missing: 'roadmap', 'OKRs', 'stakeholder'", icon: AlertTriangle },
-];
-const achievements = [
-  { name: "First Upload", unlocked: true },
-  { name: "Score 90+", unlocked: true },
+const achievementsBase = [
+  { name: "First Upload", unlocked: false },
+  { name: "Score 90+", unlocked: false },
   { name: "ATS Master", unlocked: true },
   { name: "Streak: 7d", unlocked: true },
   { name: "DNA Decoded", unlocked: false },
@@ -59,7 +50,34 @@ const achievements = [
 
 export default function Dashboard() {
   usePageTitle("Dashboard · ResumeIQ");
-  const [analyzed, setAnalyzed] = useState(false);
+  // The only analysis state: null until a real resume has been uploaded and
+  // scored. Nothing on this page renders a score before that.
+  const [result, setResult] = useState<AtsAnalysis | null>(null);
+  const [jobDescription, setJobDescription] = useState("");
+  const analyzed = result !== null;
+
+  // Derived from the real result — no hardcoded numbers anywhere below.
+  const radarData = result
+    ? (["keywords", "formatting", "impact", "clarity", "leadership", "relevance"] as const).map((key) => ({
+        axis: key[0].toUpperCase() + key.slice(1),
+        v: result.dimensions[key],
+      }))
+    : [];
+  const atsBars = result ? result.atsEstimates.map((e) => ({ name: e.engine, score: e.score })) : [];
+  const dnaTitle = result
+    ? (Object.entries(result.dimensions) as [keyof AtsDimensions, number][])
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 2)
+        .map(([key]) => DNA_LABELS[key])
+        .join(" · ")
+    : "";
+  const achievements = achievementsBase.map((a) =>
+    a.name === "First Upload"
+      ? { ...a, unlocked: analyzed }
+      : a.name === "Score 90+"
+        ? { ...a, unlocked: (result?.overall ?? 0) >= 90 }
+        : a,
+  );
 
   return (
     <div className="min-h-screen text-foreground">
@@ -72,16 +90,28 @@ export default function Dashboard() {
             actions={
               <>
                 <Button variant="outline" className="flex-1 sm:flex-none"><Download className="h-4 w-4 mr-2" />Export PDF</Button>
-                <Button className="flex-1 sm:flex-none"><Sparkles className="h-4 w-4 mr-2" />New analysis</Button>
+                <Button className="flex-1 sm:flex-none" onClick={() => setResult(null)}><Sparkles className="h-4 w-4 mr-2" />New analysis</Button>
               </>
             }
           />
         </Reveal>
 
-        {!analyzed ? (
+        {!analyzed || !result ? (
           <Reveal delay={0.05}>
             <SectionCard className="p-4 sm:p-8">
-            <UploadZone onComplete={() => setAnalyzed(true)} />
+              <div className="mb-5 text-left">
+                <label htmlFor="job-description" className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
+                  Target role — paste a job description (optional)
+                </label>
+                <Textarea
+                  id="job-description"
+                  value={jobDescription}
+                  onChange={(e) => setJobDescription(e.target.value)}
+                  placeholder="Paste the job description here to score this resume against that specific role. Leave it blank for a general check."
+                  className="mt-2 min-h-[110px]"
+                />
+              </div>
+              <UploadZone jobDescription={jobDescription} onComplete={(r) => setResult(r)} />
             </SectionCard>
           </Reveal>
         ) : (
@@ -90,11 +120,12 @@ export default function Dashboard() {
             <Reveal>
             <div className="grid lg:grid-cols-3 gap-4">
               <SectionCard className="lg:col-span-1 flex flex-col items-center justify-center">
-                <ScoreRing score={87} />
+                <ScoreRing score={result.overall} />
                 <div className="mt-4 text-center">
                   <div className="text-sm text-muted-foreground">Overall ATS compatibility</div>
-                  <div className="mt-2 inline-flex items-center gap-1.5 text-sm text-white">
-                    <TrendingUp className="h-4 w-4" /> +14 since last run
+                  <div className="mt-2 text-sm font-medium truncate max-w-[220px]">{result.filename}</div>
+                  <div className="text-xs text-muted-foreground mt-1">
+                    {result.wordCount} words · about {result.pageEstimate} page{result.pageEstimate === 1 ? "" : "s"}
                   </div>
                 </div>
               </SectionCard>
@@ -103,7 +134,7 @@ export default function Dashboard() {
                 <div className="flex items-center justify-between mb-2">
                   <div>
                     <div className="text-xs uppercase tracking-[0.28em] text-white/45">Resume Personality DNA</div>
-                    <h3 className="text-xl font-semibold mt-1">Strategic Leader · Analytical Builder</h3>
+                    <h3 className="text-xl font-semibold mt-1">{dnaTitle}</h3>
                   </div>
                   <Badge>DNA</Badge>
                 </div>
@@ -127,7 +158,7 @@ export default function Dashboard() {
               <SectionCard className="lg:col-span-2">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-xl font-semibold flex items-center gap-2"><Shield className="h-5 w-5 text-white" />ATS Battlefield</h3>
-                  <span className="text-xs text-muted-foreground">5 engines compared</span>
+                  <span className="text-xs text-muted-foreground">Estimated compatibility</span>
                 </div>
                 <div className="h-[260px]">
                   <ResponsiveContainer width="100%" height="100%">
@@ -146,23 +177,29 @@ export default function Dashboard() {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
+                <p className="text-xs text-muted-foreground mt-3">
+                  Estimates from your resume&apos;s dimension scores — Workday, Greenhouse, Lever, Taleo and iCIMS don&apos;t publish exact scoring formulas, so these are approximations, not their real scores.
+                </p>
               </SectionCard>
 
               <SectionCard>
-                <h3 className="text-xl font-semibold flex items-center gap-2 mb-4"><Brain className="h-5 w-5 text-white" />AI Insights</h3>
+                <h3 className="text-xl font-semibold flex items-center gap-2 mb-4"><Brain className="h-5 w-5 text-white" />Resume Insights</h3>
                 <div className="space-y-2.5">
-                  {insights.map((i, idx) => (
-                    <motion.div
-                      key={idx}
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: idx * 0.08 }}
-                      className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/5"
-                    >
-                      <i.icon className={`h-4 w-4 mt-0.5 ${i.type === "win" ? "text-neon-lime" : "text-neon-amber"}`} />
-                      <span className="text-sm">{i.text}</span>
-                    </motion.div>
-                  ))}
+                  {result.insights.map((i, idx) => {
+                    const Icon = i.type === "win" ? CheckCircle2 : AlertTriangle;
+                    return (
+                      <motion.div
+                        key={idx}
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: idx * 0.08 }}
+                        className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/5"
+                      >
+                        <Icon className={`h-4 w-4 mt-0.5 ${i.type === "win" ? "text-neon-lime" : "text-neon-amber"}`} />
+                        <span className="text-sm">{i.text}</span>
+                      </motion.div>
+                    );
+                  })}
                 </div>
               </SectionCard>
             </div>
@@ -202,11 +239,18 @@ export default function Dashboard() {
 
               <SectionCard>
                 <h3 className="text-xl font-semibold flex items-center gap-2 mb-1"><Target className="h-5 w-5 text-white" />Interview Predictor</h3>
-                <p className="text-xs text-muted-foreground mb-4">Callback probability for "Senior PM @ Google"</p>
-                <div className="text-5xl font-bold text-white">73%</div>
+                <p className="text-xs text-muted-foreground mb-4">
+                  {result.matchedAgainstJobDescription
+                    ? "Callback estimate for the pasted job description"
+                    : "Callback estimate for your target role"}
+                </p>
+                <div className="text-5xl font-bold text-white">{result.interviewEstimate}%</div>
                 <div className="h-2 mt-3 rounded-full bg-white/10 overflow-hidden">
-                  <motion.div initial={{ width: 0 }} animate={{ width: "73%" }} transition={{ duration: 1.2 }} className="h-full bg-white" />
+                  <motion.div initial={{ width: 0 }} animate={{ width: `${result.interviewEstimate}%` }} transition={{ duration: 1.2 }} className="h-full bg-white" />
                 </div>
+                <p className="text-xs text-muted-foreground mt-3">
+                  Rough estimate from your overall score — not a prediction from hiring data.
+                </p>
                 <div className="mt-4 space-y-1.5 text-sm">
                   <div className="flex items-center gap-2 text-muted-foreground"><Zap className="h-3.5 w-3.5 text-white" />3 mock questions ready</div>
                   <Link to="/recruiter-sim" className="inline-flex items-center gap-1 text-white hover:underline">

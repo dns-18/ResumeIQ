@@ -1,28 +1,75 @@
 import { useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { UploadCloud, FileText, Loader2, CheckCircle2 } from "lucide-react";
+import { UploadCloud, FileText, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
+import { readResumeFile, parseResumeBytes, ResumeTextError } from "@/lib/resume-text";
+import { analyzeResume, type AtsAnalysis } from "@/lib/ats-analyzer";
 
-type Stage = "idle" | "uploading" | "parsing" | "analyzing" | "done";
+type Stage = "idle" | "reading" | "extracting" | "analyzing" | "done" | "error";
 const labels: Record<Stage, string> = {
   idle: "Drop your resume here",
-  uploading: "Uploading…",
-  parsing: "Parsing structure…",
-  analyzing: "Running neural ATS analysis…",
+  reading: "Reading file…",
+  extracting: "Extracting text…",
+  analyzing: "Analyzing content…",
   done: "Analysis complete",
+  error: "Could not analyze this file",
 };
 
-export const UploadZone = ({ onComplete }: { onComplete?: () => void }) => {
+const progress: Record<Stage, string> = {
+  idle: "5%",
+  reading: "30%",
+  extracting: "60%",
+  analyzing: "85%",
+  done: "100%",
+  error: "60%",
+};
+
+export const UploadZone = ({
+  onComplete,
+  jobDescription,
+}: {
+  onComplete?: (result: AtsAnalysis) => void;
+  jobDescription?: string;
+}) => {
   const [stage, setStage] = useState<Stage>("idle");
   const [filename, setFilename] = useState<string>("");
+  const [error, setError] = useState<string>("");
   const [drag, setDrag] = useState(false);
 
-  const start = useCallback((name: string) => {
-    setFilename(name);
-    setStage("uploading");
-    setTimeout(() => setStage("parsing"), 900);
-    setTimeout(() => setStage("analyzing"), 1900);
-    setTimeout(() => { setStage("done"); onComplete?.(); }, 3400);
-  }, [onComplete]);
+  const start = useCallback(async (file: File) => {
+    setFilename(file.name);
+    setError("");
+    setStage("reading");
+    try {
+      // Stage 1 — read the file's actual bytes (validates size and type).
+      const bytes = await readResumeFile(file);
+      // Stage 2 — parse those bytes into the resume's real text.
+      setStage("extracting");
+      const text = await parseResumeBytes(bytes);
+      // Stage 3 — score the extracted text with the on-device analyzer.
+      setStage("analyzing");
+      // Let the analyzing stage paint before the (fast, synchronous) analysis.
+      await new Promise((r) => setTimeout(r, 350));
+      const outcome = analyzeResume(text, { filename: file.name, jobDescription });
+      if (!outcome.ok) {
+        throw new ResumeTextError(outcome.reason, "empty");
+      }
+      setStage("done");
+      onComplete?.(outcome.analysis);
+    } catch (e) {
+      setError(
+        e instanceof ResumeTextError
+          ? e.message
+          : "Something went wrong while reading that file. Please try again.",
+      );
+      setStage("error");
+    }
+  }, [onComplete, jobDescription]);
+
+  const reset = useCallback(() => {
+    setStage("idle");
+    setFilename("");
+    setError("");
+  }, []);
 
   return (
     <div
@@ -30,7 +77,7 @@ export const UploadZone = ({ onComplete }: { onComplete?: () => void }) => {
       onDragLeave={() => setDrag(false)}
       onDrop={(e) => {
         e.preventDefault(); setDrag(false);
-        const f = e.dataTransfer.files?.[0]; if (f) start(f.name);
+        const f = e.dataTransfer.files?.[0]; if (f) void start(f);
       }}
       className={`relative rounded-2xl border-2 border-dashed transition-all p-6 sm:p-10 text-center ${
         drag ? "border-white/40 bg-white/5" : "border-white/10"
@@ -42,7 +89,7 @@ export const UploadZone = ({ onComplete }: { onComplete?: () => void }) => {
             type="file"
             className="hidden"
             accept=".pdf,.doc,.docx,.txt"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) start(f.name); }}
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) { void start(f); e.target.value = ""; } }}
           />
           <motion.div
             animate={{ y: [0, -6, 0] }}
@@ -68,27 +115,41 @@ export const UploadZone = ({ onComplete }: { onComplete?: () => void }) => {
           >
             <div className="flex items-center justify-center gap-3">
               <div className="h-12 w-12 rounded-xl bg-white/5 flex items-center justify-center">
-                {stage === "done" ? <CheckCircle2 className="h-6 w-6 text-white" /> : <FileText className="h-6 w-6 text-white" />}
+                {stage === "done" ? <CheckCircle2 className="h-6 w-6 text-white" />
+                  : stage === "error" ? <AlertTriangle className="h-6 w-6 text-white" />
+                  : <FileText className="h-6 w-6 text-white" />}
               </div>
               <div className="text-left">
                 <div className="font-medium">{filename}</div>
                 <div className="text-xs text-muted-foreground flex items-center gap-1.5">
-                  {stage !== "done" && <Loader2 className="h-3 w-3 animate-spin" />}
-                  {labels[stage]}
+                  {stage !== "done" && stage !== "error" && <Loader2 className="h-3 w-3 animate-spin" />}
+                  {stage === "error" ? error : labels[stage]}
                 </div>
               </div>
             </div>
 
-            <div className="h-1.5 rounded-full bg-white/10 overflow-hidden max-w-md mx-auto">
-              <motion.div
-                initial={{ width: "5%" }}
-                animate={{ width: stage === "uploading" ? "30%" : stage === "parsing" ? "60%" : stage === "analyzing" ? "85%" : "100%" }}
-                transition={{ duration: 0.6 }}
-                className="h-full bg-white"
-              />
-            </div>
+            {stage !== "error" && (
+              <div className="h-1.5 rounded-full bg-white/10 overflow-hidden max-w-md mx-auto">
+                <motion.div
+                  initial={{ width: "5%" }}
+                  animate={{ width: progress[stage] }}
+                  transition={{ duration: 0.6 }}
+                  className="h-full bg-white"
+                />
+              </div>
+            )}
 
-            {stage !== "done" && (
+            {stage === "error" && (
+              <button
+                type="button"
+                onClick={reset}
+                className="inline-flex items-center gap-2 text-sm font-medium text-white hover:underline"
+              >
+                Try another file
+              </button>
+            )}
+
+            {stage !== "done" && stage !== "error" && (
               <div className="flex justify-center gap-1.5">
                 {[0,1,2].map(i => (
                   <motion.span
